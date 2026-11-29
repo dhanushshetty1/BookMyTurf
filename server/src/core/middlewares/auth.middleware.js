@@ -19,7 +19,7 @@ export const protect = async (req, res, next) => {
   try {
     req.user = await prisma.user.findUnique({
       where: { id: decoded.id },
-      select: { id: true, role: true, isActive: true },
+      select: { id: true, role: true, isActive: true, sessionVersion: true },
     });
   } catch (error) {
     return next(error);
@@ -27,6 +27,13 @@ export const protect = async (req, res, next) => {
 
   if (!req.user) {
     return res.status(401).json({ message: 'User associated with this token no longer exists.' });
+  }
+
+  // Tokens from before a password change (or an admin's "sign out everywhere") stop working.
+  // Tokens issued before session versions existed carry none and count as version 0.
+  const tokenVersion = Number.isInteger(decoded.sv) ? decoded.sv : 0;
+  if (tokenVersion !== req.user.sessionVersion) {
+    return res.status(401).json({ message: 'Your session has ended. Log in again.', code: 'SESSION_ENDED' });
   }
 
   if (!req.user.isActive) {

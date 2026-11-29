@@ -180,6 +180,6 @@ export const completeOwnerRegistration = async (token, password) => {
       throw applicationConflict('This email is already connected to an account that cannot be converted to an owner. Contact platform support.');
     }
     await tx.ownerApplication.update({ where: { id: application.id }, data: { status: 'COMPLETED', inviteTokenHash: null, inviteExpiresAt: null, completedAt: new Date() } });
-    return { id: user.id, name: user.name, email: user.email, role: user.role, token: generateToken(user.id, user.role) };
+    return { id: user.id, name: user.name, email: user.email, role: user.role, token: generateToken(user.id, user.role, user.sessionVersion) };
   });
 };

@@ -1,22 +1,26 @@
 import React, { useState } from 'react';
 import { useDispatch } from 'react-redux';
+import { isAxiosError } from 'axios';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { ArrowRight, Lock, Mail } from 'lucide-react';
 import { loginSuccess } from '../../features/auth/authSlice';
 import { authService } from '../../services/authService';
 import styles from './Login.module.css';
 import { apiErrorMessage } from '../../utils/apiError';
+import { homePathFor } from './homePath';
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [emailNeedsVerification, setEmailNeedsVerification] = useState(false);
-  const [notice, setNotice] = useState('');
+  const location = useLocation();
+  // Sent here because the password changed elsewhere or an admin signed this account out.
+  const [notice, setNotice] = useState(() => (new URLSearchParams(location.search).get('session') === 'ended'
+    ? 'You’ve been signed out. Log in again to continue.' : ''));
   const [isLoading, setIsLoading] = useState(false);
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const location = useLocation();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,10 +33,8 @@ const Login: React.FC = () => {
       const data = await authService.login({ email: email.trim(), password });
       dispatch(loginSuccess(data));
       
-      if (data.role === 'OWNER') {
-        navigate('/owner');
-      } else if (data.role === 'ADMIN' || data.role === 'SUPER_ADMIN') {
-        navigate('/admin');
+      if (data.role !== 'USER') {
+        navigate(homePathFor(data.role));
       } else {
         const returnTo = location.state?.returnTo;
         const safeReturnPath = returnTo?.pathname?.startsWith('/') && !returnTo.pathname.startsWith('//');
@@ -41,9 +43,9 @@ const Login: React.FC = () => {
           state: safeReturnPath ? returnTo.state : undefined,
         });
       }
-    } catch (err: any) {
+    } catch (err) {
       setError(apiErrorMessage(err, 'Invalid email or password'));
-      setEmailNeedsVerification(err.response?.data?.code === 'EMAIL_NOT_VERIFIED');
+      setEmailNeedsVerification(isAxiosError(err) && err.response?.data?.code === 'EMAIL_NOT_VERIFIED');
     } finally {
       setIsLoading(false);
     }
@@ -54,7 +56,7 @@ const Login: React.FC = () => {
     try {
       const result = await authService.resendEmailVerification(email);
       setNotice(result.message || 'If the account needs verification, a code has been sent.');
-    } catch (err: any) {
+    } catch (err) {
       setError(apiErrorMessage(err, 'Could not request a verification code.'));
     }
   };
@@ -94,7 +96,10 @@ const Login: React.FC = () => {
               </div>
               
               <div className={styles.inputGroup}>
-                <label htmlFor="password">Password</label>
+                <div className={styles.labelRow}>
+                  <label htmlFor="password">Password</label>
+                  <Link to="/forgot-password">Forgot password?</Link>
+                </div>
                 <div className={styles.fieldShell}>
                   <Lock size={18} aria-hidden="true" />
                   <input

@@ -204,6 +204,30 @@
   color: var(--heading-color);
 }
 
+.labelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.labelRow a {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  color: var(--primary-green);
+}
+
+.revealButton {
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  padding: 0.25rem;
+}
+
+.revealButton:hover {
+  color: var(--heading-color);
+}
+
 .fieldShell {
   min-height: 50px;
   display: flex;
@@ -360,6 +384,7 @@
 .helperLink {
   color: var(--primary-green);
   font-weight: 800;
+  font-size: inherit;
 }
 
 .helperLink:hover {

@@ -70,6 +70,8 @@ router.patch('/accounts/:id/status', authorizeSuperAdmin, (req, res, next) => {
 });
 router.patch('/accounts/:id/role', authorizeSuperAdmin, handle((req) => adminService.changeRole(req.user.id, req.params.id, req.body?.role)));
 router.post('/accounts/:id/reset-password', authorizeSuperAdmin, handle((req) => adminService.resetPassword(req.user.id, req.params.id)));
+router.post('/accounts/:id/send-reset-code', authorizeSuperAdmin, handle((req) => adminService.sendResetCode(req.user.id, req.params.id)));
+router.post('/accounts/:id/sign-out', authorizeSuperAdmin, handle((req) => adminService.signOutEverywhere(req.user.id, req.params.id)));
 router.delete('/accounts/:id', authorizeSuperAdmin, handle((req) => adminService.deleteAccount(req.user.id, req.params.id)));
 
 // Refunds

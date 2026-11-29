@@ -122,7 +122,7 @@ export default function OwnerProfileScreen() {
       <AppVersionFooter />
 
       {sheet === 'edit' ? <EditProfileSheet profile={profile} onClose={() => setSheet(null)} onSaved={onSaved} /> : null}
-      {sheet === 'password' ? <ChangePasswordSheet onClose={() => setSheet(null)} onChanged={() => { setSheet(null); setNotice('Password changed.'); }} /> : null}
+      {sheet === 'password' ? <ChangePasswordSheet onClose={() => setSheet(null)} onChanged={() => { setSheet(null); setNotice('Password changed. You’ve been signed out on your other devices.'); }} /> : null}
       {sheet === 'turf' ? <TurfFormSheet visible turf={turf} onClose={() => setSheet(null)} onSaved={load} /> : null}
     </Screen>
   );

@@ -151,6 +151,8 @@ const DetailsForm: React.FC<{ profile: UserProfile; onSaved: (profile: UserProfi
 };
 
 const PasswordForm: React.FC = () => {
+  const user = useSelector((state: RootState) => state.auth.user);
+  const dispatch = useDispatch();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -171,9 +173,11 @@ const PasswordForm: React.FC = () => {
     setSaving(true);
     setMessage(null);
     try {
-      await authService.changePassword({ currentPassword: current, newPassword: next });
+      const { token } = await authService.changePassword({ currentPassword: current, newPassword: next });
+      // Other devices are now signed out; this one carries on with the new token.
+      if (user && token) dispatch(loginSuccess({ ...user, token }));
       setCurrent(''); setNext(''); setConfirm('');
-      setMessage({ tone: 'ok', text: 'Password changed.' });
+      setMessage({ tone: 'ok', text: 'Password changed. You’ve been signed out on your other devices.' });
     } catch (err) {
       setMessage({ tone: 'error', text: apiErrorMessage(err, 'Could not change your password. Please try again.') });
     } finally {

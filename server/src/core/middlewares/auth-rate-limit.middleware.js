@@ -96,6 +96,30 @@ export const emailVerificationRateLimit = rateLimit({
   message: 'Too many verification attempts. Try again later.'
 });
 
+/** Forgot password: asking for codes (per IP and per email). */
+export const passwordResetRequestRateLimit = rateLimit({
+  keys: (req) => {
+    const keys = [{ key: `password-reset-request:ip:${ipKey(req)}`, max: 10, windowMs: 60 * 60_000 }];
+    if (typeof req.body?.email === 'string' && req.body.email.trim()) {
+      keys.push({ key: `password-reset-request:account:${accountKey(req.body.email)}`, max: 5, windowMs: 60 * 60_000 });
+    }
+    return keys;
+  },
+  message: 'Too many code requests. Try again later.'
+});
+
+/** Forgot password: entering codes (each code also allows only 5 tries). */
+export const passwordResetRateLimit = rateLimit({
+  keys: (req) => {
+    const keys = [{ key: `password-reset:ip:${ipKey(req)}`, max: 30, windowMs: 15 * 60_000 }];
+    if (typeof req.body?.email === 'string' && req.body.email.trim()) {
+      keys.push({ key: `password-reset:account:${accountKey(req.body.email)}`, max: 10, windowMs: 15 * 60_000 });
+    }
+    return keys;
+  },
+  message: 'Too many attempts. Try again later.'
+});
+
 export const emailVerificationResendRateLimit = rateLimit({
   keys: (req) => {
     const keys = [{ key: `email-resend:ip:${ipKey(req)}`, max: 10, windowMs: 60 * 60_000 }];

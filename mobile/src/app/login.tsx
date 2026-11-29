@@ -62,6 +62,12 @@ export default function LoginScreen() {
         {needsVerification ? <Button title="Resend verification code" variant="ghost" onPress={resend} style={{ marginBottom: space.sm }} /> : null}
         <Input label="Email address" icon={Mail} value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" autoCorrect={false} textContentType="emailAddress" />
         <Input label="Password" icon={Lock} value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={handleLogin} />
+        <LinkText
+          style={{ alignSelf: 'flex-end', marginTop: -space.xs, marginBottom: space.md }}
+          onPress={() => router.push({ pathname: '/forgot-password', params: { email: email.trim(), ...(returnBack === '1' ? { returnBack: '1' } : {}) } })}
+        >
+          Forgot password?
+        </LinkText>
         <Button title={isLoading ? 'Logging in...' : 'Log In'} iconRight={ArrowRight} loading={isLoading} onPress={handleLogin} />
         <View style={{ marginTop: space.lg, gap: space.sm }}>
           <Text style={[type.body, { textAlign: 'center' }]}>

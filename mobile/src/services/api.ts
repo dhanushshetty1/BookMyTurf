@@ -14,6 +14,22 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// The server ends a session when the password changes or an admin signs the account out.
+// The app registers what to do then (clear the stored login and say why).
+let onSessionEnded: (() => void) | null = null;
+export const setSessionEndedHandler = (handler: () => void) => { onSessionEnded = handler; };
+const checkSessionEnded = (status?: number, data?: any) => {
+  if (status === 401 && data?.code === 'SESSION_ENDED') onSessionEnded?.();
+};
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    checkSessionEnded(error?.response?.status, error?.response?.data);
+    return Promise.reject(error);
+  },
+);
+
 /** A picked local image to upload as multipart form data. */
 export type UploadFile = { uri: string; name: string; type: string };
 
@@ -59,6 +75,7 @@ export const sendMultipart = <T = any>(method: 'POST' | 'PUT', path: string, fie
         resolve(data as T);
         return;
       }
+      checkSessionEnded(xhr.status, data);
       // Mirror axios' error shape so screens can read err.response.data.message.
       const error: any = new Error(data?.message || `Request failed with status ${xhr.status}`);
       error.response = { status: xhr.status, data };

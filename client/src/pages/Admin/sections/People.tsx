@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Check, Copy, KeyRound, ShieldOff, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { Check, Copy, KeyRound, LogOut, ShieldOff, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { adminService } from '../../../services/adminService';
 import { apiErrorMessage } from '../../../utils/apiError';
 import { rupees } from '../../../utils/money';
 import { phoneInputProps, sanitizePhoneInput } from '../../../utils/phone';
 import type { Account, AccountDetail, Role } from '../adminTypes';
-import { dateOnly, initials, plural, ROLE_LABELS, slotTime } from '../adminUtils';
+import { contactEmail, dateOnly, initials, plural, ROLE_LABELS, slotTime } from '../adminUtils';
 import { useAdminList } from '../useAdminList';
 import {
   Confirm, Drawer, Fact, ListCard, Modal, PanelTitle, Pill, RecordLink, StatusPill, Toolbar, useAction, useAdmin,
@@ -98,7 +98,7 @@ function AddAccount({ role, onClose }: { role: 'OWNER' | 'ADMIN'; onClose: () =>
   );
 }
 
-type Pending = 'suspend' | 'reactivate' | 'reset' | 'delete' | { role: Exclude<Role, 'SUPER_ADMIN'> } | null;
+type Pending = 'suspend' | 'reactivate' | 'reset' | 'temporary' | 'signout' | 'delete' | { role: Exclude<Role, 'SUPER_ADMIN'> } | null;
 
 /** One person in the side panel, with every account control. */
 export function PersonDrawer({ id, onClose, currentUserId }: { id: string; onClose: () => void; currentUserId?: string }) {
@@ -132,7 +132,8 @@ export function PersonDrawer({ id, onClose, currentUserId }: { id: string; onClo
           {person.isActive
             ? <button type="button" className={styles.btnGhost} onClick={() => setPending('suspend')}><ShieldOff size={15} /> Suspend</button>
             : <button type="button" className={styles.btnGhost} onClick={() => setPending('reactivate')}><ShieldCheck size={15} /> Reactivate</button>}
-          <button type="button" className={styles.btnGhost} onClick={() => setPending('reset')}><KeyRound size={15} /> Reset password</button>
+          <button type="button" className={styles.btnGhost} onClick={() => setPending(person.isActive ? 'reset' : 'temporary')}><KeyRound size={15} /> Reset password</button>
+          {person.isActive && <button type="button" className={styles.btnGhost} onClick={() => setPending('signout')}><LogOut size={15} /> Sign out everywhere</button>}
           {!(person.role === 'OWNER' && person.turfs.length > 0) && <select
             className={styles.select}
             aria-label="Change role"
@@ -199,8 +200,21 @@ export function PersonDrawer({ id, onClose, currentUserId }: { id: string; onClo
           onConfirm={async () => finish(await run(() => adminService.setAccountStatus(person.id, true), `${person.name} is active again.`))} />
       )}
       {person && pending === 'reset' && (
-        <Confirm title={`Reset ${person.name}’s password?`} busy={busy} confirmLabel="Create temporary password" onCancel={() => setPending(null)}
-          message={<p>Their current password stops working. You get a temporary password to share with them privately (phone or WhatsApp, never email it to someone else). They can change it after signing in.</p>}
+        <Confirm title={`Help ${person.name} reset their password?`} busy={busy} confirmLabel="Email a reset code" onCancel={() => setPending(null)}
+          message={<>
+            <p>We email a six-digit code to <strong>{contactEmail(person.email) || 'their email'}</strong>. They enter it under “Forgot password?” on the login screen and choose a new password themselves, so nobody else ever sees it. Their current password keeps working until then.</p>
+            <p>Email not reaching them? <button type="button" className={styles.linkBtn} onClick={() => setPending('temporary')}>Create a temporary password instead</button></p>
+          </>}
+          onConfirm={async () => finish(await run(() => adminService.sendResetCode(person.id), `Reset code emailed to ${person.name}.`))} />
+      )}
+      {person && pending === 'signout' && (
+        <Confirm title={`Sign ${person.name} out everywhere?`} busy={busy} confirmLabel="Sign out everywhere" onCancel={() => setPending(null)}
+          message={<p>Every phone and browser they’re signed in on is logged out at its next action. Their password doesn’t change, so they can sign straight back in. Use this for a lost phone or a shared login.</p>}
+          onConfirm={async () => finish(await run(() => adminService.signOutEverywhere(person.id), `${person.name} is signed out everywhere.`))} />
+      )}
+      {person && pending === 'temporary' && (
+        <Confirm title={`Create a temporary password for ${person.name}?`} busy={busy} confirmLabel="Create temporary password" onCancel={() => setPending(null)}
+          message={<p>Their current password stops working and they’re signed out everywhere. You get a temporary password to share with them privately (phone or WhatsApp, never email it to someone else). They can change it after signing in.</p>}
           onConfirm={async () => {
             const result = await run(() => adminService.resetPassword(person.id), 'Temporary password created.');
             if (result) { setPending(null); setCopied(false); setPassword(result); }

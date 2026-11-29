@@ -74,3 +74,5 @@ const respond = (work) => async (req, res, next) => {
 export const requestPhoneCode = respond((req) => authService.requestPhoneCode(req.body.phone));
 export const verifyPhoneCode = respond((req) => authService.verifyPhoneCode(req.body.phone, req.body.code));
 export const completePhoneSignup = respond((req) => authService.completePhoneSignup(req.body));
+export const requestPasswordReset = respond((req) => authService.requestPasswordReset(req.body.email));
+export const resetPassword = respond((req) => authService.resetPassword(req.body));

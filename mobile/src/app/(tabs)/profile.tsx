@@ -122,7 +122,7 @@ function PlayerProfile() {
       <AppVersionFooter />
 
       {sheet === 'edit' ? <EditProfileSheet profile={profile} onClose={() => setSheet(null)} onSaved={onSaved} /> : null}
-      {sheet === 'password' ? <ChangePasswordSheet onClose={() => setSheet(null)} onChanged={() => { setSheet(null); setNotice('Password changed.'); }} /> : null}
+      {sheet === 'password' ? <ChangePasswordSheet onClose={() => setSheet(null)} onChanged={() => { setSheet(null); setNotice('Password changed. You’ve been signed out on your other devices.'); }} /> : null}
       {sheet === 'delete' ? <DeleteAccountSheet onClose={() => setSheet(null)} onDeleted={onDeleted} /> : null}
     </Screen>
   );

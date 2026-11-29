@@ -6,6 +6,7 @@ import { colors, space, type } from '../ui/theme';
 import { useTheme } from '../ui/useTheme';
 import { authService } from '../../services';
 import { apiErrorMessage } from '../../services/api';
+import { loginSuccess, useAppDispatch, useAppSelector } from '../../store';
 import { isValidPhone, PHONE_ERROR, phoneInputProps, sanitizePhoneInput, toPhoneDigits } from '../../utils/phone';
 
 // Account sheets for the Profile tab. Mount each only while it is open, so it starts fresh.
@@ -46,6 +47,8 @@ export const EditProfileSheet: React.FC<{ profile: Profile; onClose: () => void;
 /** Change password: the current one, then the new one twice. */
 export const ChangePasswordSheet: React.FC<{ onClose: () => void; onChanged: () => void }> = ({ onClose, onChanged }) => {
   useTheme();
+  const user = useAppSelector((state) => state.auth.user);
+  const dispatch = useAppDispatch();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -60,7 +63,9 @@ export const ChangePasswordSheet: React.FC<{ onClose: () => void; onChanged: () 
     setSaving(true);
     setError('');
     try {
-      await authService.changePassword({ currentPassword: current, newPassword: next });
+      const { token } = await authService.changePassword({ currentPassword: current, newPassword: next });
+      // Other devices are now signed out; this one carries on with the new token.
+      if (user && token) dispatch(loginSuccess({ ...user, token }));
       onChanged();
     } catch (err) {
       setError(apiErrorMessage(err, 'We could not change your password. Please try again.'));

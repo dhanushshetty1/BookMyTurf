@@ -20,13 +20,15 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Global response intercepts (useful for redirecting on 401s down the line)
+// The server ends a session when the password changes or an admin signs the account out.
+// The app registers what to do then (clear the stored login, go to the login page).
+let onSessionEnded: (() => void) | null = null;
+export const setSessionEndedHandler = (handler: () => void) => { onSessionEnded = handler; };
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      // Optional: Handle token expiry locally here
-    }
+    if (error.response?.status === 401 && error.response?.data?.code === 'SESSION_ENDED') onSessionEnded?.();
     return Promise.reject(error);
   }
 );

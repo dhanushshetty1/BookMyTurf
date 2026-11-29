@@ -5,9 +5,11 @@ import * as userRepo from './user.repo.js';
 import { resendSignupVerificationCode, sendSignupVerificationCode, verifySignupCode } from './email-otp.service.js';
 import { eraseAccount } from './account-deletion.service.js';
 import * as phoneOtp from './phone-otp.service.js';
+import * as passwordReset from './password-reset.service.js';
 
-export const generateToken = (id, role) => {
-  return jwt.sign({ id, role }, process.env.JWT_SECRET, { expiresIn: '30d' });
+/** `sv` is the account's session version: changing the password bumps it, ending older sessions. */
+export const generateToken = (id, role, sessionVersion = 0) => {
+  return jwt.sign({ id, role, sv: sessionVersion }, process.env.JWT_SECRET, { expiresIn: '30d' });
 };
 
 // DEVELOPMENT ONLY: email delivery isn't configured locally yet, so sign-up skips the
@@ -21,7 +23,7 @@ const toSession = (user) => ({
   name: user.name,
   email: user.email,
   role: user.role,
-  token: generateToken(user.id, user.role),
+  token: generateToken(user.id, user.role, user.sessionVersion),
 });
 
 export const register = async (userData) => {
@@ -95,7 +97,7 @@ export const verifyEmail = async (email, code) => {
     error.status = 400;
     throw error;
   }
-  return { ...user, token: generateToken(user.id, user.role) };
+  return { ...user, token: generateToken(user.id, user.role, user.sessionVersion) };
 };
 
 export const resendEmailVerification = async (email) => {
@@ -136,8 +138,9 @@ export const updateProfile = async (id, { name, phone }) => {
 export const changePassword = async (id, currentPassword, newPassword) => {
   await checkPassword(id, currentPassword);
   const passwordHash = await bcrypt.hash(newPassword, await bcrypt.genSalt(10));
-  await userRepo.updateUser(id, { passwordHash });
-  return { message: 'Password changed.' };
+  // Ends every other session; this device carries on with the fresh token.
+  const user = await userRepo.updateUser(id, { passwordHash, sessionVersion: { increment: 1 } });
+  return { message: 'Password changed. You are signed out on your other devices.', token: generateToken(user.id, user.role, user.sessionVersion) };
 };
 
 /**
@@ -163,3 +166,9 @@ export const verifyPhoneCode = (phone, code) => phoneOtp.verifyCode(phone, code,
 
 /** Phone sign-in for a new number: create the player account and sign it in. */
 export const completePhoneSignup = (body) => phoneOtp.completeSignup(body, { toSession, emailVerified: skipEmailVerification() });
+
+/** Forgot password: email a code (same answer whether or not the account exists). */
+export const requestPasswordReset = (email) => passwordReset.requestPasswordReset(email);
+
+/** Forgot password: code + new password; signs in here and out everywhere else. */
+export const resetPassword = (body) => passwordReset.resetPasswordWithCode(body, { toSession });

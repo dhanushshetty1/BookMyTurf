@@ -13,7 +13,12 @@ export const authService = {
   getProfile: async () => (await api.get('/auth/profile')).data,
   /** The player's own name and phone; returns the updated profile. */
   updateProfile: async (data: { name?: string; phone?: string }) => (await api.patch('/auth/profile', data)).data,
-  changePassword: async (data: { currentPassword: string; newPassword: string }) => (await api.post('/auth/change-password', data)).data,
+  /** Returns a fresh token for this device: the server signs every other device out. */
+  changePassword: async (data: { currentPassword: string; newPassword: string }): Promise<{ message: string; token: string }> => (await api.post('/auth/change-password', data)).data,
+  /** Forgot password: emails a code. Same answer whether or not the email has an account. */
+  requestPasswordReset: async (email: string): Promise<{ message: string; resendInSeconds: number }> => (await api.post('/auth/forgot-password', { email })).data,
+  /** Forgot password: the emailed code and a new password. Returns a signed-in session. */
+  resetPassword: async (data: { email: string; code: string; newPassword: string }) => (await api.post('/auth/reset-password', data)).data,
   /** Permanently deletes the player's account (needs their password). */
   deleteAccount: async (password: string) => (await api.delete('/auth/account', { data: { password } })).data,
 };
@@ -157,6 +162,8 @@ export const adminService = {
   setAccountStatus: async (id: string, isActive: boolean) => (await api.patch(`/admin/accounts/${id}/status`, { isActive })).data,
   changeRole: async (id: string, role: 'USER' | 'OWNER' | 'ADMIN') => (await api.patch(`/admin/accounts/${id}/role`, { role })).data,
   resetPassword: async (id: string): Promise<{ email: string; temporaryPassword: string }> => (await api.post(`/admin/accounts/${id}/reset-password`)).data,
+  sendResetCode: async (id: string): Promise<{ email: string }> => (await api.post(`/admin/accounts/${id}/send-reset-code`)).data,
+  signOutEverywhere: async (id: string): Promise<{ email: string }> => (await api.post(`/admin/accounts/${id}/sign-out`)).data,
   deleteAccount: async (id: string) => (await api.delete(`/admin/accounts/${id}`)).data,
   cancelBooking: async (id: string) => (await api.post(`/admin/bookings/${id}/cancel`)).data,
   setTurfStatus: async (id: string, status: 'ACTIVE' | 'INACTIVE' | 'MAINTENANCE') => (await api.patch(`/admin/turfs/${id}/status`, { status })).data,

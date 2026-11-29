@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { KeyRound, Mail, Phone, ShieldCheck, ShieldOff, Trash2, User, UserPlus, Users } from 'lucide-react-native';
+import { KeyRound, LogOut, Mail, Phone, ShieldCheck, ShieldOff, Trash2, User, UserPlus, Users } from 'lucide-react-native';
 import { Alert, Badge, Button, EmptyState, Input, Loader, Sheet } from '../ui';
 import { space, type } from '../ui/theme';
 import { useTheme } from '../ui/useTheme';
@@ -9,7 +9,7 @@ import { adminService } from '../../services';
 import { apiErrorMessage } from '../../services/api';
 import { formatDateLabel, formatDateTime, rupees, slotTimeRange } from '../../utils/format';
 import { isValidPhone, PHONE_ERROR, phoneInputProps, sanitizePhoneInput } from '../../utils/phone';
-import { ROLE_LABELS, type AdminRole } from '../../utils/adminLabels';
+import { contactEmail, ROLE_LABELS, type AdminRole } from '../../utils/adminLabels';
 import {
   Fact, InlineConfirm, LinkLine, ListControls, Pager, RecordCard, StatusBadge, styles, useAction, useAdmin, useAdminList,
 } from './shared';
@@ -88,7 +88,7 @@ function AddAccountSheet({ role, onClose }: { role: 'OWNER' | 'ADMIN'; onClose: 
   );
 }
 
-type Pending = 'suspend' | 'reactivate' | 'reset' | 'delete' | { role: Exclude<AdminRole, 'SUPER_ADMIN'> } | null;
+type Pending = 'suspend' | 'reactivate' | 'reset' | 'temporary' | 'signout' | 'delete' | { role: Exclude<AdminRole, 'SUPER_ADMIN'> } | null;
 
 /** One person with every account control. */
 export function PersonSheet({ id, onClose }: { id: string; onClose: () => void }) {
@@ -123,8 +123,16 @@ export function PersonSheet({ id, onClose }: { id: string; onClose: () => void }
     if (pending === 'reactivate') return <InlineConfirm title={`Reactivate ${person.name}?`} busy={busy} error={error} confirmLabel="Reactivate" onCancel={cancel}
       message="They can sign in and book again."
       onConfirm={async () => finish(await run(() => adminService.setAccountStatus(person.id, true), `${person.name} is active again.`))} />;
-    if (pending === 'reset') return <InlineConfirm title={`Reset ${person.name}’s password?`} busy={busy} error={error} confirmLabel="Create temporary password" onCancel={cancel}
-      message="Their current password stops working. You get a temporary password to share with them privately (phone or WhatsApp). They can change it after signing in."
+    if (pending === 'reset') return <InlineConfirm title={`Help ${person.name} reset their password?`} busy={busy} error={error} confirmLabel="Email a reset code" onCancel={cancel}
+      message={`We email a six-digit code to ${contactEmail(person.email) || 'their email'}. They enter it under “Forgot password?” on the login screen and choose a new password themselves, so nobody else sees it. Their current password keeps working until then.`}
+      onConfirm={async () => finish(await run(() => adminService.sendResetCode(person.id), `Reset code emailed to ${person.name}.`))}>
+      <Button title="Email not reaching them? Make a temporary password" small variant="ghost" disabled={busy} onPress={() => { setError(''); setPending('temporary'); }} />
+    </InlineConfirm>;
+    if (pending === 'signout') return <InlineConfirm title={`Sign ${person.name} out everywhere?`} busy={busy} error={error} confirmLabel="Sign out everywhere" onCancel={cancel}
+      message="Every phone and browser they’re signed in on is logged out at its next action. Their password doesn’t change, so they can sign straight back in. Use this for a lost phone or a shared login."
+      onConfirm={async () => finish(await run(() => adminService.signOutEverywhere(person.id), `${person.name} is signed out everywhere.`))} />;
+    if (pending === 'temporary') return <InlineConfirm title={`Create a temporary password for ${person.name}?`} busy={busy} error={error} confirmLabel="Create temporary password" onCancel={cancel}
+      message="Their current password stops working and they’re signed out everywhere. You get a temporary password to share with them privately (phone or WhatsApp). They can change it after signing in."
       onConfirm={async () => {
         const result = await run(() => adminService.resetPassword(person.id), 'Temporary password created.');
         if (result) { setPending(null); setCopied(false); setPassword(result); }
@@ -164,8 +172,9 @@ export function PersonSheet({ id, onClose }: { id: string; onClose: () => void }
                 {person.isActive
                   ? <Button title="Suspend" icon={ShieldOff} small variant="secondary" onPress={() => setPending('suspend')} style={{ flex: 1 }} />
                   : <Button title="Reactivate" icon={ShieldCheck} small variant="secondary" onPress={() => setPending('reactivate')} style={{ flex: 1 }} />}
-                <Button title="Reset password" icon={KeyRound} small variant="secondary" onPress={() => setPending('reset')} style={{ flex: 1 }} />
+                <Button title="Reset password" icon={KeyRound} small variant="secondary" onPress={() => setPending(person.isActive ? 'reset' : 'temporary')} style={{ flex: 1 }} />
               </View>
+              {person.isActive ? <Button title="Sign out everywhere" icon={LogOut} small variant="secondary" onPress={() => setPending('signout')} /> : null}
               {!(person.role === 'OWNER' && person.turfs.length) ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
                   {(['USER', 'OWNER', 'ADMIN'] as const).filter((r) => r !== person.role).map((r) => (

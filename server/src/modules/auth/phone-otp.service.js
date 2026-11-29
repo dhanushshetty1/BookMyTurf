@@ -71,7 +71,7 @@ const consumeCode = async (phone, code) => prisma.$transaction(async (tx) => {
 
 const playersWithPhone = (phone) => prisma.user.findMany({
   where: { phone, deletedAt: null },
-  select: { id: true, name: true, email: true, role: true, isActive: true },
+  select: { id: true, name: true, email: true, role: true, isActive: true, sessionVersion: true },
 });
 
 /**

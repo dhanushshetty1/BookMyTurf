@@ -22,15 +22,31 @@ model User {
   emailOtpLastSentAt DateTime?
   /// Razorpay customer for saved payment methods at checkout (created on first payment).
   razorpayCustomerId String?
+  /// Bumped on every password change or admin sign-out; tokens carrying an older value stop working.
+  sessionVersion     Int            @default(0)
   deletedAt          DateTime?
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
   bookings           Booking[]
   bookingGroups      BookingGroup[]
   turfs              Turf[]         @relation("OwnerTurfs")
+  passwordReset      PasswordResetCode?
 
   /// Created by migration 20261023000300_super_admin_account_deletion.
   @@index([deletedAt])
+}
+
+/// One pending "forgot password" code per account (hashed); removed once used or replaced.
+model PasswordResetCode {
+  userId     String   @id
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int      @default(0)
+  lastSentAt DateTime
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
 }
 
 /// One pending phone sign-in code per number (hashed); removed once used or replaced.

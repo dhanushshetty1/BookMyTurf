@@ -37,6 +37,16 @@ export const sendEmailVerificationCode = async ({ to, name, code }) => {
   await sendEmail({ to, subject: 'Your TurfArena verification code', text, html });
 };
 
+/** "Forgot password" code. `byAdmin` when the TurfArena team sent it for someone who is locked out. */
+export const sendPasswordResetCode = async ({ to, name, code, minutes, byAdmin = false }) => {
+  const why = byAdmin
+    ? 'The TurfArena team sent you this code so you can set a new password.'
+    : 'Someone asked to reset the password for your TurfArena account.';
+  const text = `Hello ${name},\n\n${why} Your code is ${code}. It expires in ${minutes} minutes.\n\nSetting a new password signs you out on your other devices. If you did not ask for this, ignore this email: your password stays the same. Never share this code.`;
+  const html = `<p>Hello ${escapeHtml(name)},</p><p>${escapeHtml(why)} Your code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:8px">${escapeHtml(code)}</p><p>It expires in ${escapeHtml(minutes)} minutes. Setting a new password signs you out on your other devices.</p><p>If you did not ask for this, ignore this email: your password stays the same. Never share this code.</p>`;
+  await sendEmail({ to, subject: 'Your TurfArena password reset code', text, html });
+};
+
 export const sendOwnerInvitation = async ({ to, name, turfName, token, expiresAt }) => {
   const clientUrl = process.env.CLIENT_URL;
   if (!clientUrl || clientUrl === '*') throw new Error('CLIENT_URL must be a specific web origin to send owner invitations.');

@@ -102,7 +102,7 @@ export const verifySignupCode = async (emailInput, code) => {
         emailOtpAttempts: 0,
         emailOtpLastSentAt: null
       },
-      select: { id: true, name: true, email: true, role: true }
+      select: { id: true, name: true, email: true, role: true, sessionVersion: true }
     });
   });
 };

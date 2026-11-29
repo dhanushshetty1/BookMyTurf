@@ -36,6 +36,19 @@ export const resendEmailVerificationSchema = z.object({
   body: z.object({ email: z.string().trim().email('Invalid email address').max(254) }).strict(),
 });
 
+/** Forgot password: ask for a code, then use it to set a new password. */
+export const passwordResetRequestSchema = z.object({
+  body: z.object({ email: z.string().trim().email('Invalid email address').max(254) }).strict(),
+});
+
+export const passwordResetSchema = z.object({
+  body: z.object({
+    email: z.string().trim().email('Invalid email address').max(254),
+    code: z.string().regex(/^\d{6}$/, 'Enter the six-digit code from your email'),
+    newPassword: newPasswordSchema,
+  }).strict(),
+});
+
 /** A player edits their own name and phone (email changes are not offered). */
 export const updateProfileSchema = z.object({
   body: z.object({

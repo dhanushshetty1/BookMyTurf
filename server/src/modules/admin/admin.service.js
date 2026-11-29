@@ -10,6 +10,7 @@ import * as bookingService from '../booking/booking.service.js';
 import * as turfService from '../turf/turf.service.js';
 import * as refundRepo from '../payment/refund.repo.js';
 import { eraseAccount } from '../auth/account-deletion.service.js';
+import { sendResetCodeFor } from '../auth/password-reset.service.js';
 import { actorFor, recordAdminAction, withAdminLog } from './admin-activity.js';
 
 const DAY_MS = 86_400_000;
@@ -356,7 +357,7 @@ const temporaryPassword = () => {
 
 /**
  * Give an account a new temporary password and return it once, for the admin to pass on.
- * The password itself is never stored in the log.
+ * Signs them out everywhere. The password itself is never stored in the log.
  */
 export const resetPassword = async (actorId, targetId) => {
   const target = await manageableAccount(actorId, targetId, 'reset the password of');
@@ -365,8 +366,28 @@ export const resetPassword = async (actorId, targetId) => {
   await withAdminLog(actorId, {
     action: 'PASSWORD_RESET', targetType: 'ACCOUNT', targetId,
     summary: `Temporary password set for ${target.name} (${target.email})`,
-  }, () => prisma.user.update({ where: { id: targetId }, data: { passwordHash } }));
+  }, () => prisma.user.update({ where: { id: targetId }, data: { passwordHash, sessionVersion: { increment: 1 } } }));
   return { email: target.email, temporaryPassword: password };
+};
+
+/** Email a "forgot password" code to someone who is locked out, so nobody but them sees the new password. */
+export const sendResetCode = async (actorId, targetId) => {
+  const target = await manageableAccount(actorId, targetId, 'send a reset code to');
+  await withAdminLog(actorId, {
+    action: 'RESET_CODE_SENT', targetType: 'ACCOUNT', targetId,
+    summary: `Password reset code emailed to ${target.name} (${target.email})`,
+  }, () => sendResetCodeFor(targetId));
+  return { email: target.email };
+};
+
+/** End every session of an account (lost phone, shared login). They can log straight back in with their password. */
+export const signOutEverywhere = async (actorId, targetId) => {
+  const target = await manageableAccount(actorId, targetId, 'sign out');
+  await withAdminLog(actorId, {
+    action: 'SIGNED_OUT_EVERYWHERE', targetType: 'ACCOUNT', targetId,
+    summary: `${target.name} (${target.email}) signed out on every device`,
+  }, () => prisma.user.update({ where: { id: targetId }, data: { sessionVersion: { increment: 1 } } }));
+  return { email: target.email };
 };
 
 export const deleteAccount = async (actorId, targetId) => {

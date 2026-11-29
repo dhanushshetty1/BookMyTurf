@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -14,13 +14,22 @@ import { Barlow_600SemiBold } from '@expo-google-fonts/barlow/600SemiBold';
 import { Barlow_700Bold } from '@expo-google-fonts/barlow/700Bold';
 import { Provider } from 'react-redux';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { hydrate, store } from '../store';
+import { hydrate, logout, store } from '../store';
+import { setSessionEndedHandler } from '../services/api';
 import { completeOnboarding, hasCompletedOnboarding, readStoredSession } from '../lib/session';
 import { Splash } from '../components/launch/Splash';
 import { Onboarding } from '../components/launch/Onboarding';
 import { GameReminders } from '../components/booking/GameReminders';
 import { colors, fonts } from '../components/ui/theme';
 import { useTheme } from '../components/ui/useTheme';
+
+// Signed out elsewhere (password changed, or an admin ended the session): clear the login
+// here too. Screens that need an account send the person back to the start on their own.
+setSessionEndedHandler(() => {
+  if (!store.getState().auth.user) return;
+  store.dispatch(logout());
+  Alert.alert('You’ve been signed out', 'Your password was changed or your session was ended. Log in again to continue.');
+});
 
 // Keep the native launch screen up until the splash fonts are ready.
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -81,6 +90,7 @@ export default function RootLayout() {
             <Stack.Screen name="turf/[id]/index" options={{ headerShown: false }} />
             <Stack.Screen name="turf/[id]/book" options={{ headerShown: false }} />
             <Stack.Screen name="login" options={{ title: 'Log in', presentation: 'modal', headerShown: false }} />
+            <Stack.Screen name="forgot-password" options={{ title: 'Reset password', presentation: 'modal', headerShown: false }} />
             <Stack.Screen name="register" options={{ title: 'Create account', presentation: 'modal', headerShown: false }} />
             <Stack.Screen name="owner-apply" options={{ title: 'Owner application', headerShown: false }} />
             <Stack.Screen name="owner-register" options={{ title: 'Owner invitation', headerShown: false }} />

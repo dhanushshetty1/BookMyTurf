@@ -4,6 +4,7 @@ import { AnimatePresence } from 'framer-motion';
 import Navbar from './components/layout/Navbar/Navbar';
 const Home = lazy(() => import('./pages/Home/Home'));
 const Login = lazy(() => import('./pages/Login/Login'));
+const ForgotPassword = lazy(() => import('./pages/Login/ForgotPassword'));
 const Register = lazy(() => import('./pages/Register/Register'));
 const Turfs = lazy(() => import('./pages/Turfs/Turfs'));
 const TurfDetails = lazy(() => import('./pages/TurfDetails/TurfDetails'));
@@ -65,6 +66,7 @@ function App() {
                 <Route path="/" element={<Home />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/owner/apply" element={<OwnerApplication />} />
                 <Route path="/owner/register" element={<OwnerRegistration />} />
                 <Route path="/turfs" element={<Turfs />} />
