@@ -1,28 +1,33 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import Navbar from './components/layout/Navbar/Navbar';
-import Home from './pages/Home/Home';
-import Login from './pages/Login/Login';
-import Register from './pages/Register/Register';
-import Turfs from './pages/Turfs/Turfs';
-import TurfDetails from './pages/TurfDetails/TurfDetails';
-import About from './pages/About/About';
-import BookingSuccess from './pages/BookingSuccess';
-import Dashboard from './pages/Dashboard/Dashboard';
-import OwnerTurfs from './pages/owner/OwnerTurfs/OwnerTurfs';
+const Home = lazy(() => import('./pages/Home/Home'));
+const Login = lazy(() => import('./pages/Login/Login'));
+const Register = lazy(() => import('./pages/Register/Register'));
+const Turfs = lazy(() => import('./pages/Turfs/Turfs'));
+const TurfDetails = lazy(() => import('./pages/TurfDetails/TurfDetails'));
+const About = lazy(() => import('./pages/About/About'));
+const BookingSuccess = lazy(() => import('./pages/BookingSuccess'));
+const Dashboard = lazy(() => import('./pages/Dashboard/Dashboard'));
+const OwnerTurfs = lazy(() => import('./pages/owner/OwnerTurfs/OwnerTurfs'));
+const Admin = lazy(() => import('./pages/Admin/Admin'));
+const OwnerApplication = lazy(() => import('./pages/OwnerOnboarding/OwnerApplication'));
+const OwnerRegistration = lazy(() => import('./pages/OwnerOnboarding/OwnerRegistration'));
 
 import { ThemeProvider } from './context/ThemeContext';
 import LoadingScreen from './components/common/LoadingScreen';
 import Onboarding from './components/onboarding/Onboarding';
 
-const STORAGE_KEY = "bookmyturf:onboarding-complete";
+const STORAGE_KEY = "turfarena:onboarding-complete";
+const LEGACY_STORAGE_KEY = "bookmyturf:onboarding-complete";
 
 function App() {
   const [phase, setPhase] = useState<'splash' | 'onboarding' | 'app'>('splash');
 
   useEffect(() => {
-    const hasCompletedOnboarding = localStorage.getItem(STORAGE_KEY) === "true";
+    const hasCompletedOnboarding = localStorage.getItem(STORAGE_KEY) === "true"
+      || localStorage.getItem(LEGACY_STORAGE_KEY) === "true";
     
     // Simulate initial loading/splash duration
     const timer = setTimeout(() => {
@@ -55,17 +60,22 @@ function App() {
         {phase === 'app' && (
           <Router key="app-router">
             <Navbar />
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/login" element={<Login />} />
-              <Route path="/register" element={<Register />} />
-              <Route path="/turfs" element={<Turfs />} />
-              <Route path="/turfs/:id" element={<TurfDetails />} />
-              <Route path="/about" element={<About />} />
-              <Route path="/booking-success" element={<BookingSuccess />} />
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/owner" element={<OwnerTurfs />} />
-            </Routes>
+            <Suspense fallback={<LoadingScreen />}>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/login" element={<Login />} />
+                <Route path="/register" element={<Register />} />
+                <Route path="/owner/apply" element={<OwnerApplication />} />
+                <Route path="/owner/register" element={<OwnerRegistration />} />
+                <Route path="/turfs" element={<Turfs />} />
+                <Route path="/turfs/:id" element={<TurfDetails />} />
+                <Route path="/about" element={<About />} />
+                <Route path="/booking-success" element={<BookingSuccess />} />
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/owner" element={<OwnerTurfs />} />
+                <Route path="/admin" element={<Admin />} />
+              </Routes>
+            </Suspense>
           </Router>
         )}
       </AnimatePresence>

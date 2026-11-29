@@ -37,21 +37,21 @@
 }
 
 .logoMark {
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
+  width: 112px;
+  height: 58px;
+  border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(145deg, #ffffff, #edf7ef);
-  border: 1px solid #d8eadf;
-  box-shadow: 0 10px 24px rgba(18, 55, 42, 0.14);
+  background: #fff;
+  border: 1px solid #e2ebe4;
+  box-shadow: 0 8px 20px rgba(18, 55, 42, 0.08);
   overflow: hidden;
 }
 
 .logoIcon {
-  width: 38px;
-  height: 38px;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 
@@ -85,6 +85,20 @@
   border-radius: 999px;
   background: rgba(245, 248, 245, 0.86);
   border: 1px solid var(--border-color);
+}
+
+.menuToggle {
+  display: none;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--primary-blue);
+  cursor: pointer;
 }
 
 .link {
@@ -142,6 +156,7 @@
 }
 
 .logoutBtn {
+  position: relative;
   width: 40px;
   height: 40px;
   border-radius: 999px;
@@ -159,23 +174,59 @@
   color: #b42318;
   background: #fdecec;
   border-color: #f4c7c3;
+  box-shadow: 0 5px 14px rgba(180, 35, 24, 0.16);
+  transform: translateY(-1px);
+}
+
+.logoutBtn:focus-visible {
+  outline: 3px solid rgba(180, 35, 24, 0.28);
+  outline-offset: 2px;
+}
+
+.logoutBtn::before {
+  content: attr(aria-label);
+  position: absolute;
+  z-index: 250;
+  right: 50%;
+  bottom: calc(100% + 9px);
+  padding: 0.45rem 0.65rem;
+  border-radius: 7px;
+  background: #17251f;
+  color: #fff;
+  font: 700 0.75rem 'Inter', sans-serif;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(50%, 3px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.logoutBtn:hover::before,
+.logoutBtn:focus-visible::before {
+  opacity: 1;
+  transform: translate(50%, 0);
 }
 
 @media (max-width: 720px) {
+  .navbar {
+    z-index: 200;
+  }
+
   .navContainer {
     width: min(100% - 1rem, 1280px);
     min-height: 68px;
   }
 
   .logoMark {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
+    width: 98px;
+    height: 52px;
+    border-radius: 9px;
   }
 
   .logoIcon {
-    width: 38px;
-    height: 38px;
+    width: 100%;
+    height: 100%;
   }
 
   .tagline {
@@ -186,35 +237,73 @@
     font-size: 1rem;
   }
 
+  .menuToggle {
+    display: inline-flex;
+  }
+
   .navLinks {
-    gap: 0.25rem;
-    padding: 0.25rem;
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    left: 0.75rem;
+    right: 0.75rem;
+    display: none;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.65rem;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 18px 48px rgba(18, 55, 42, 0.16);
+  }
+
+  .menuOpen .navLinks {
+    display: flex;
   }
 
   .link,
   .signupBtn {
-    min-height: 38px;
-    padding: 0 0.75rem;
-    font-size: 0.86rem;
+    min-height: 46px;
+    justify-content: flex-start;
+    padding: 0 1rem;
+    border-radius: 10px;
+    font-size: 0.95rem;
+  }
+
+  .authGroup {
+    display: contents;
   }
 
   .logoutBtn {
-    width: 38px;
-    height: 38px;
+    width: 100%;
+    min-height: 46px;
+    justify-content: flex-start;
+    gap: 0.65rem;
+    padding: 0 1rem;
+    border-radius: 10px;
+  }
+
+  .logoutBtn::after {
+    content: 'Log out';
+    font: 800 0.95rem 'Inter', sans-serif;
   }
 }
 
 @media (max-width: 520px) {
   .brandCopy {
-    display: none;
+    display: grid;
   }
 
   .navContainer {
     gap: 0.5rem;
   }
 
-  .navLinks {
-    max-width: calc(100vw - 5.25rem);
-    overflow-x: auto;
+  .logoMark {
+    width: 92px;
+    height: 52px;
+  }
+
+  .logoIcon {
+    width: 100%;
+    height: 100%;
   }
 }

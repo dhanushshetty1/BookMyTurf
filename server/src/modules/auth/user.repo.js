@@ -11,6 +11,10 @@ export const createUser = async (userData) => {
 export const findUserById = async (id) => {
   return await prisma.user.findUnique({
     where: { id },
-    select: { id: true, name: true, email: true, role: true, phone: true },
+    select: { id: true, name: true, email: true, role: true, phone: true, createdAt: true },
   });
+};
+
+export const updateUser = async (id, data) => {
+  return await prisma.user.update({ where: { id }, data });
 };

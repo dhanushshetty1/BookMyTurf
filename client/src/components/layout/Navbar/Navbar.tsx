@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
-import { LogOut } from 'lucide-react';
+import { LogOut, Menu, X } from 'lucide-react';
 import { type RootState } from '../../../store';
 import { logout } from '../../../features/auth/authSlice';
 import styles from './Navbar.module.css';
@@ -11,6 +11,8 @@ const Navbar: React.FC = () => {
   const dispatch = useDispatch();
   const location = useLocation();
   const [isScrolled, setIsScrolled] = useState(false);
+  const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
+  const isMenuOpen = openMenuPath === location.pathname;
 
   useEffect(() => {
     const handleScroll = () => {
@@ -25,15 +27,32 @@ const Navbar: React.FC = () => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  useEffect(() => {
+    const closeMenuOnHistoryNavigation = () => setOpenMenuPath(null);
+    window.addEventListener('popstate', closeMenuOnHistoryNavigation);
+    return () => window.removeEventListener('popstate', closeMenuOnHistoryNavigation);
+  }, []);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const closeMenuOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenMenuPath(null);
+    };
+    window.addEventListener('keydown', closeMenuOnEscape);
+    return () => window.removeEventListener('keydown', closeMenuOnEscape);
+  }, [isMenuOpen]);
+
   const handleLogout = () => {
+    setOpenMenuPath(null);
     dispatch(logout());
   };
 
-  if (isAuthenticated && user?.role === 'OWNER') {
+  // Owners and the admin dashboard have their own sidebars.
+  if (isAuthenticated && (user?.role === 'OWNER' || location.pathname.startsWith('/admin'))) {
     return null;
   }
 
-  const navClasses = `${styles.navbar} ${isScrolled ? styles.navbarScrolled : ''}`;
+  const navClasses = `${styles.navbar} ${isScrolled ? styles.navbarScrolled : ''} ${isMenuOpen ? styles.menuOpen : ''}`;
   const getLinkClass = (path: string) => {
     const isActive = path === '/turfs'
       ? location.pathname === '/turfs' || location.pathname.startsWith('/turfs/')
@@ -44,35 +63,46 @@ const Navbar: React.FC = () => {
   return (
     <nav className={navClasses}>
       <div className={styles.navContainer}>
-        <Link to="/" className={styles.brand}>
+        <Link to="/" className={styles.brand} onClick={() => setOpenMenuPath(null)}>
           <span className={styles.logoMark}>
-            <img src="/bookmyturf-logo.png" alt="BookMyTurf" className={styles.logoIcon} />
+            <img src="/TurfArena-white.png" alt="TurfArena" className={styles.logoIcon} />
           </span>
           <span className={styles.brandCopy}>
-            <span className={styles.logoText}>BookMyTurf</span>
             <span className={styles.tagline}>Sports turf booking</span>
           </span>
         </Link>
-        <div className={styles.navLinks}>
-          <Link to="/" className={getLinkClass('/')}>Home</Link>
-          <Link to="/turfs" className={getLinkClass('/turfs')}>Turfs</Link>
-          <Link to="/about" className={getLinkClass('/about')}>About</Link>
+        <button
+          type="button"
+          className={styles.menuToggle}
+          aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={isMenuOpen}
+          aria-controls="primary-navigation"
+          onClick={() => setOpenMenuPath((path) => path === location.pathname ? null : location.pathname)}
+        >
+          {isMenuOpen ? <X size={21} /> : <Menu size={21} />}
+        </button>
+        <div id="primary-navigation" className={styles.navLinks} role="group" aria-label="Primary navigation">
+          <Link to="/" className={getLinkClass('/')} onClick={() => setOpenMenuPath(null)}>Home</Link>
+          <Link to="/turfs" className={getLinkClass('/turfs')} onClick={() => setOpenMenuPath(null)}>Turfs</Link>
+          <Link to="/about" className={getLinkClass('/about')} onClick={() => setOpenMenuPath(null)}>About</Link>
           
           {isAuthenticated ? (
             <div className={styles.authGroup}>
               {user?.role === 'OWNER' ? (
-                <Link to="/owner" className={getLinkClass('/owner')}>Owner Panel</Link>
+                <Link to="/owner" className={getLinkClass('/owner')} onClick={() => setOpenMenuPath(null)}>Owner Panel</Link>
+              ) : user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN' ? (
+                <Link to="/admin" className={getLinkClass('/admin')} onClick={() => setOpenMenuPath(null)}>Admin Dashboard</Link>
               ) : (
-                <Link to="/dashboard" className={getLinkClass('/dashboard')}>Dashboard</Link>
+                <Link to="/dashboard" className={getLinkClass('/dashboard')} onClick={() => setOpenMenuPath(null)}>Dashboard</Link>
               )}
-              <button onClick={handleLogout} className={styles.logoutBtn} title="Logout">
+              <button onClick={handleLogout} className={styles.logoutBtn} aria-label="Log out">
                 <LogOut size={20} />
               </button>
             </div>
           ) : (
             <div className={styles.authGroup}>
-              <Link to="/login" className={getLinkClass('/login')}>Log In</Link>
-              <Link to="/register" className={styles.signupBtn}>Sign Up</Link>
+              <Link to="/login" className={getLinkClass('/login')} onClick={() => setOpenMenuPath(null)}>Log In</Link>
+              <Link to="/register" className={styles.signupBtn} onClick={() => setOpenMenuPath(null)}>Sign Up</Link>
             </div>
           )}
         </div>

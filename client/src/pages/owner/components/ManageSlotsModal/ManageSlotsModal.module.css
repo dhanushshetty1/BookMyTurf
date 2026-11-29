@@ -215,10 +215,9 @@
 
 .nativeDateInput {
   position: absolute;
-  right: 0.75rem;
-  bottom: 0.2rem;
-  width: 1px;
-  height: 1px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   padding: 0 !important;
   border: 0 !important;
   opacity: 0;
@@ -833,6 +832,17 @@
   padding: 0.85rem 2rem;
 }
 
+.successMessage {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #BDE7CC;
+  border-radius: 10px;
+  background: #EAF7EF;
+  color: #167A42;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
 /* Harmonized light owner modal */
 :global([data-theme='light']) .modalOverlay {
   background: rgba(8, 26, 20, 0.45);
@@ -1018,6 +1028,35 @@
 }
 
 @media (max-width: 760px) {
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.15rem;
+    padding-inline: 0.5rem;
+  }
+
+  .tabBtn {
+    min-width: 0;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.8rem 0.2rem;
+    font-size: 0.66rem;
+    letter-spacing: 0.025em;
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  .tabBtn svg {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+  }
+
+  .tabActive::after {
+    left: 0.35rem;
+    right: 0.35rem;
+  }
+
   .formGrid,
   .holidayActions {
     grid-template-columns: 1fr;
@@ -1029,3 +1068,355 @@
     width: 100%;
   }
 }
+
+@media (max-width: 760px) {
+  .modalOverlay {
+    align-items: flex-end;
+    padding: 0.5rem;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+
+  .modalContent {
+    width: 100%;
+    max-height: calc(100dvh - 1rem);
+    border-radius: 16px;
+  }
+
+  .modalHeader {
+    flex: 0 0 auto;
+    padding: 1rem;
+  }
+
+  .modalHeader h2 {
+    font-size: 1.2rem;
+  }
+
+  .formContainer {
+    min-height: 0;
+    padding: 1rem;
+  }
+
+  .generateLayout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .previewSection {
+    min-height: 220px;
+    max-height: 320px;
+    padding: 1rem;
+  }
+
+  .previewGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .inputGroup input,
+  .inputGroup select,
+  .inputGroup textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+}
+
+/* Court set: which court "Existing" shows, or which courts Generate / Availability apply to. */
+.courtPicker {
+  margin-bottom: 1.25rem;
+}
+
+/* ---------- Schedule board (light owner theme) ---------- */
+.headerEyebrow {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #15803D;
+}
+
+.schedule {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.dateBar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.datePills {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+  flex: 1;
+}
+
+.datePill {
+  flex: 0 0 auto;
+  min-width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 10px;
+  border: 1px solid #DDE7E0;
+  background: #FFFFFF;
+  color: #1F3B2E;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.datePill span {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #64748B;
+}
+
+.datePill strong {
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.datePill:hover { border-color: #15803D; }
+
+.datePillActive,
+.datePillActive:hover {
+  background: #15803D;
+  border-color: #15803D;
+  color: #FFFFFF;
+}
+
+.datePillActive span { color: rgba(255, 255, 255, 0.85); }
+
+.jump {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.jumpBtn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid #DDE7E0;
+  background: #FFFFFF;
+  color: #1F3B2E;
+  cursor: pointer;
+}
+
+.jumpBtn:hover { border-color: #15803D; color: #15803D; }
+
+.dayHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.dayHead h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0F2A1E;
+}
+
+.dayCounts {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.dayCounts span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.dayCounts i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.dotOpen { background: #22C55E; }
+.dotBooked { background: #3B82F6; }
+.dotBlocked { background: #94A3B8; }
+
+.boardWrap {
+  overflow: auto;
+  max-height: 52vh;
+  border: 1px solid #DDE7E0;
+  border-radius: 12px;
+}
+
+.board {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.85rem;
+}
+
+.board thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.6rem 0.5rem;
+  background: #F8FBF8;
+  border-bottom: 1px solid #DDE7E0;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #334155;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.board thead th small,
+.board tbody th small {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #94A3B8;
+}
+
+.board td,
+.board tbody th {
+  padding: 0.3rem;
+  border-bottom: 1px solid #EEF3EF;
+}
+
+.board tbody tr:last-child td,
+.board tbody tr:last-child th { border-bottom: none; }
+
+.timeCol {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 92px;
+  min-width: 92px;
+  background: #FFFFFF;
+  text-align: left !important;
+  font-weight: 700;
+  color: #0F2A1E;
+  white-space: nowrap;
+  padding-left: 0.85rem !important;
+}
+
+.board thead .timeCol {
+  z-index: 3;
+  background: #F8FBF8;
+}
+
+.pausedCol { color: #94A3B8 !important; }
+
+.cell {
+  width: 100%;
+  min-width: 84px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.15s ease;
+}
+
+.cell:not(:disabled):hover { box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.35); }
+.cell:focus-visible { outline: 2px solid #15803D; outline-offset: 1px; }
+.cell:disabled { cursor: default; }
+
+.cellOpen {
+  background: #ECFDF3;
+  border-color: #BBF7D0;
+  color: #15803D;
+}
+
+.cellBooked {
+  background: #3B82F6;
+  color: #FFFFFF;
+}
+
+.cellHalf {
+  background: linear-gradient(90deg, #3B82F6 50%, #DBEAFE 50%);
+  color: #FFFFFF;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+}
+
+.cellBlocked {
+  background: repeating-linear-gradient(135deg, #F1F5F9 0 6px, #E2E8F0 6px 12px);
+  border-color: #CBD5E1;
+  color: #475569;
+}
+
+.cellNone {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  color: #CBD5E1;
+}
+
+.boardHint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #64748B;
+}
+
+/* Generate preview as a compact list */
+.previewCount {
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 99px;
+  background: #DCFCE7;
+  color: #15803D;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.previewList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.previewList li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.55rem 0.25rem;
+  border-bottom: 1px solid #EEF3EF;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  color: #1F3B2E;
+  white-space: nowrap;
+}
+
+.previewList li:last-child { border-bottom: none; }
+.previewList strong { color: #15803D; }
+
+@media (max-width: 640px) {
+  .dayCounts { gap: 0.6rem; font-size: 0.75rem; }
+  .boardWrap { max-height: 60vh; }
+  .timeCol { width: 72px; min-width: 72px; }
+  .cell { min-width: 70px; }
+}
+
+.cellPaused { opacity: 0.45; }
+.cellPast { opacity: 0.35; filter: grayscale(1); }

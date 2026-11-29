@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useDispatch } from 'react-redux';
-import { useNavigate, Link } from 'react-router-dom';
-import { ArrowRight, Building2, Lock, Mail, Phone, User, Users } from 'lucide-react';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
+import { ArrowRight, Lock, Mail, Phone, User } from 'lucide-react';
+import { phoneInputProps, sanitizePhoneInput } from '../../utils/phone';
+import { apiErrorMessage } from '../../utils/apiError';
 import { loginSuccess } from '../../features/auth/authSlice';
 import { authService } from '../../services/authService';
 import styles from '../Login/Login.module.css';
@@ -11,11 +13,15 @@ const Register: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
-  const [role, setRole] = useState('USER');
+  const [verificationEmail, setVerificationEmail] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
+  const [verificationPending, setVerificationPending] = useState(false);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,23 +29,47 @@ const Register: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const data = await authService.register({ name, email, password, phone, role });
-      dispatch(loginSuccess(data));
-      
-      if (data.role === 'OWNER') {
-        navigate('/owner');
-      } else {
-        navigate('/');
+      const data = await authService.register({ name, email, password, phone });
+      // Development server skips email verification and returns a logged-in session.
+      if (data.verificationRequired === false && data.token) {
+        finishLogin(data);
+        return;
       }
+      setVerificationEmail(data.email || email.trim().toLowerCase());
+      setVerificationPending(true);
+      setNotice(data.deliveryFailed
+        ? 'Your account was created, but we could not send the code. Request another code below.'
+        : 'We sent a six-digit verification code to your email.');
     } catch (err: any) {
-      if (err.response?.data?.errors) {
-        setError(err.response.data.errors.map((e: any) => e.message).join(', '));
-      } else {
-        setError(err.response?.data?.message || 'Registration failed');
-      }
+      setError(apiErrorMessage(err, 'Registration failed'));
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const finishLogin = (data: any) => {
+    dispatch(loginSuccess(data));
+    const returnTo = location.state?.returnTo;
+    const safeReturnPath = returnTo?.pathname?.startsWith('/') && !returnTo.pathname.startsWith('//');
+    navigate(safeReturnPath ? `${returnTo.pathname}${returnTo.search || ''}` : '/dashboard', {
+      replace: true,
+      state: safeReturnPath ? returnTo.state : undefined,
+    });
+  };
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(''); setIsLoading(true);
+    try { finishLogin(await authService.verifyEmail({ email: verificationEmail, code: verificationCode })); }
+    catch (err: any) { setError(apiErrorMessage(err, 'Could not verify that code.')); }
+    finally { setIsLoading(false); }
+  };
+
+  const handleResend = async () => {
+    setError(''); setNotice(''); setIsLoading(true);
+    try { const result = await authService.resendEmailVerification(verificationEmail); setNotice(result.message); }
+    catch (err: any) { setError(apiErrorMessage(err, 'Could not request a new code.')); }
+    finally { setIsLoading(false); }
   };
 
   return (
@@ -49,13 +79,18 @@ const Register: React.FC = () => {
           <div className={`${styles.card} ${styles.registerCard}`}>
             <div className={styles.header}>
               <span className={styles.formBadge}>Create account</span>
-              <h2 className={styles.title}>Start with BookMyTurf</h2>
-              <p className={styles.subtitle}>Tell us who you are so we can set up the right experience.</p>
+              <h2 className={styles.title}>{verificationPending ? 'Verify your email' : 'Start with TurfArena'}</h2>
+              <p className={styles.subtitle}>{verificationPending ? `Enter the code sent to ${verificationEmail}.` : 'Create a player account to discover and book available sports turfs.'}</p>
             </div>
             
             {error && <div className={styles.errorAlert}>{error}</div>}
+            {notice && <div className={styles.successAlert || styles.helperText}>{notice}</div>}
 
-            <form onSubmit={handleRegister} className={styles.form}>
+            {verificationPending ? <form onSubmit={handleVerify} className={styles.form}>
+              <div className={styles.inputGroup}><label htmlFor="verification-code">Six-digit code</label><div className={styles.fieldShell}><Mail size={18} aria-hidden="true" /><input id="verification-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={verificationCode} onChange={e => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))} required /></div></div>
+              <button type="submit" className={styles.submitButton} disabled={isLoading}><span>{isLoading ? 'Verifying...' : 'Verify email'}</span><ArrowRight size={18} aria-hidden="true" /></button>
+              <button type="button" className={styles.helperLink} disabled={isLoading} onClick={() => void handleResend()}>Resend code</button>
+            </form> : <form onSubmit={handleRegister} className={styles.form}>
               <div className={styles.inputGroup}>
                 <label htmlFor="name">Full name</label>
                 <div className={styles.fieldShell}>
@@ -63,6 +98,9 @@ const Register: React.FC = () => {
                   <input
                     id="name"
                     type="text"
+                    autoComplete="name"
+                    minLength={2}
+                    maxLength={100}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Enter your name"
@@ -78,6 +116,10 @@ const Register: React.FC = () => {
                   <input
                     id="email"
                     type="email"
+                    autoComplete="email"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
@@ -92,10 +134,9 @@ const Register: React.FC = () => {
                   <Phone size={18} aria-hidden="true" />
                   <input
                     id="phone"
-                    type="tel"
+                    {...phoneInputProps}
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="Enter your phone number"
+                    onChange={(e) => setPhone(sanitizePhoneInput(e.target.value))}
                     required
                   />
                 </div>
@@ -108,44 +149,17 @@ const Register: React.FC = () => {
                   <input
                     id="password"
                     type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={64}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Create a password"
+                    placeholder="At least 8 characters"
                     required
                   />
                 </div>
               </div>
 
-              <div className={styles.inputGroup}>
-                <label>I am joining as</label>
-                <div className={styles.roleGrid} role="radiogroup" aria-label="Account type">
-                  <button
-                    type="button"
-                    className={`${styles.roleOption} ${role === 'USER' ? styles.roleOptionActive : ''}`}
-                    onClick={() => setRole('USER')}
-                    aria-pressed={role === 'USER'}
-                  >
-                    <Users size={18} aria-hidden="true" />
-                    <span>
-                      <strong>Player</strong>
-                      <small>Book available slots</small>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`${styles.roleOption} ${role === 'OWNER' ? styles.roleOptionActive : ''}`}
-                    onClick={() => setRole('OWNER')}
-                    aria-pressed={role === 'OWNER'}
-                  >
-                    <Building2 size={18} aria-hidden="true" />
-                    <span>
-                      <strong>Turf owner</strong>
-                      <small>List and manage venues</small>
-                    </span>
-                  </button>
-                </div>
-              </div>
-              
               <button 
                  type="submit" 
                  className={styles.submitButton}
@@ -154,11 +168,12 @@ const Register: React.FC = () => {
                 <span>{isLoading ? 'Creating account...' : 'Create Account'}</span>
                 <ArrowRight size={18} aria-hidden="true" />
               </button>
-            </form>
+            </form>}
 
-            <p className={styles.helperText}>
+            {!verificationPending && <p className={styles.helperText}>
               Already have an account? <Link to="/login" className={styles.helperLink}>Log in</Link>
-            </p>
+            </p>}
+            {!verificationPending && <p className={styles.helperText}>Are you a turf owner? <Link to="/owner/apply" className={styles.helperLink}>Apply for an owner account</Link></p>}
           </div>
         </div>
       </section>

@@ -1,37 +1,56 @@
+const parseDate = (dateInput: string | Date): Date => {
+  if (dateInput instanceof Date) return dateInput;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateInput);
+  if (dateOnly) {
+    return new Date(Date.UTC(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]), 6));
+  }
+  return new Date(dateInput);
+};
+
 export const formatDate = (dateInput: string | Date | null | undefined): string => {
   if (!dateInput) return '';
 
-  const parsed = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  const parsed = parseDate(dateInput);
   if (Number.isNaN(parsed.getTime())) return '';
 
   return new Intl.DateTimeFormat('en-GB', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
+    timeZone: 'Asia/Kolkata',
   }).format(parsed);
 };
 
 export const formatDateLabel = (dateInput: string | Date | null | undefined): string => {
   if (!dateInput) return '';
 
-  const parsed = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  const parsed = parseDate(dateInput);
   if (Number.isNaN(parsed.getTime())) return '';
 
   return new Intl.DateTimeFormat('en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
+    timeZone: 'Asia/Kolkata',
   }).format(parsed);
 };
 
 export const toIsoDateKey = (dateInput: string | Date | null | undefined): string => {
   if (!dateInput) return '';
 
-  const parsed = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (typeof dateInput === 'string') {
+    const dateOnly = /^(\d{4}-\d{2}-\d{2})$/.exec(dateInput);
+    if (dateOnly) return dateOnly[1];
+  }
+  const parsed = parseDate(dateInput);
   if (Number.isNaN(parsed.getTime())) return '';
 
-  const year = parsed.getFullYear();
-  const month = String(parsed.getMonth() + 1).padStart(2, '0');
-  const day = String(parsed.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(parsed);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
 };

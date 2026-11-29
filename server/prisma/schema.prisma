@@ -8,137 +8,340 @@ datasource db {
 }
 
 model User {
-  id           String    @id @default(uuid())
-  name         String
-  email        String    @unique
-  passwordHash String
-  role         Role      @default(USER)
-  phone        String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-  bookings     Booking[]
-  turfs        Turf[]    @relation("OwnerTurfs")
+  id                 String         @id @default(uuid())
+  name               String
+  email              String         @unique
+  passwordHash       String
+  role               Role           @default(USER)
+  isActive           Boolean        @default(true)
+  phone              String?
+  emailVerifiedAt    DateTime?
+  emailOtpHash       String?
+  emailOtpExpiresAt  DateTime?
+  emailOtpAttempts   Int            @default(0)
+  emailOtpLastSentAt DateTime?
+  /// Razorpay customer for saved payment methods at checkout (created on first payment).
+  razorpayCustomerId String?
+  deletedAt          DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  bookings           Booking[]
+  bookingGroups      BookingGroup[]
+  turfs              Turf[]         @relation("OwnerTurfs")
+
+  /// Created by migration 20261023000300_super_admin_account_deletion.
+  @@index([deletedAt])
+}
+
+/// One pending phone sign-in code per number (hashed); removed once used or replaced.
+model PhoneOtp {
+  phone      String   @id
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int      @default(0)
+  lastSentAt DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model AuthRateLimitBucket {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
+model OwnerApplication {
+  id              String                 @id @default(uuid())
+  name            String
+  email           String                 @unique
+  phone           String
+  turfName        String
+  turfLocation    String
+  message         String?
+  status          OwnerApplicationStatus @default(PENDING)
+  reviewNote      String?
+  inviteTokenHash String?                @unique
+  inviteExpiresAt DateTime?
+  invitedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  @@index([status, createdAt])
 }
 
 model Turf {
-  id            String     @id @default(uuid())
-  ownerId       String
-  name          String
-  location      String
-  openingTime   String?
-  closingTime   String?
-  contactNumber String?
-  address       String?
-  facilities    String[]
-  googleMapsUrl String?
-  latitude      Float?
-  longitude     Float?
-  images        String[]
-  status        TurfStatus @default(ACTIVE)
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
-  bookings      Booking[]
-  courts        Court[]
-  owner         User       @relation("OwnerTurfs", fields: [ownerId], references: [id], onDelete: Cascade)
+  id              String           @id @default(uuid())
+  ownerId         String
+  name            String
+  location        String
+  openingTime     String?
+  closingTime     String?
+  contactNumber   String?
+  address         String?
+  facilities      String[]
+  googleMapsUrl   String?
+  latitude        Float?
+  longitude       Float?
+  images          String[]
+  status          TurfStatus       @default(ACTIVE)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  bookings        Booking[]
+  bookingGroups   BookingGroup[]
+  courts          Court[]
+  capacityWindows CapacityWindow[]
+  courtSets       CourtSet[]
+  owner           User             @relation("OwnerTurfs", fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@index([ownerId])
 }
 
+model CapacityWindow {
+  id           String   @id @default(uuid())
+  turfId       String
+  resourceKey  String
+  startTimeUTC DateTime
+  endTimeUTC   DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  turf         Turf     @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  slots        Slot[]
+
+  @@unique([turfId, resourceKey, startTimeUTC])
+  @@index([turfId, startTimeUTC])
+}
+
 model Court {
-  id                  String     @id @default(uuid())
-  turfId              String
-  sharedCourtGroupId  String?
-  name                String
-  type                CourtType
-  pricePerHour        Float
-  weekendPricePerHour Float?
-  allowHalfCourtBooking Boolean    @default(false)
-  halfCourtPricePerHour Float?
+  id                           String     @id @default(uuid())
+  turfId                       String
+  sharedCourtGroupId           String?
+  /// Set this court belongs to (tennis / pickleball / badminton venues with many identical courts).
+  courtSetId                   String?
+  name                         String
+  type                         CourtType
+  pricePerHour                 Float
+  weekendPricePerHour          Float?
+  allowHalfCourtBooking        Boolean    @default(false)
+  halfCourtPricePerHour        Float?
   halfCourtWeekendPricePerHour Float?
-  images              String[]
-  status              TurfStatus @default(ACTIVE)
-  createdAt           DateTime   @default(now())
-  updatedAt           DateTime   @updatedAt
-  bookings            Booking[]
-  turf                Turf       @relation(fields: [turfId], references: [id], onDelete: Cascade)
-  slots               Slot[]
+  images                       String[]
+  status                       TurfStatus @default(ACTIVE)
+  createdAt                    DateTime   @default(now())
+  updatedAt                    DateTime   @updatedAt
+  bookings                     Booking[]
+  turf                         Turf       @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  courtSet                     CourtSet?  @relation(fields: [courtSetId], references: [id], onDelete: SetNull)
+  slots                        Slot[]
 
   @@index([turfId])
   @@index([sharedCourtGroupId])
+  @@index([courtSetId])
+}
+
+/// Many identical courts of one sport at a turf (e.g. 8 tennis courts), created and priced
+/// together. Each court is still its own Court row, so bookings, capacity and refunds are per court.
+model CourtSet {
+  id                  String        @id @default(uuid())
+  turfId              String
+  type                CourtType
+  name                String
+  surface             CourtSurface?
+  isIndoor            Boolean       @default(false)
+  pricePerHour        Float
+  weekendPricePerHour Float?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+  turf                Turf          @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  courts              Court[]
+
+  @@index([turfId])
 }
 
 model Slot {
-  id           String     @id @default(uuid())
-  courtId      String
-  startTimeUTC DateTime
-  endTimeUTC   DateTime
-  status       SlotStatus @default(AVAILABLE)
-  price        Float?
-  blockReason  String?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-  bookings     Booking[]
-  court        Court      @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  id               String         @id @default(uuid())
+  courtId          String
+  capacityWindowId String
+  startTimeUTC     DateTime
+  endTimeUTC       DateTime
+  status           SlotStatus     @default(AVAILABLE)
+  price            Float?
+  blockReason      String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  bookings         Booking[]
+  court            Court          @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  capacityWindow   CapacityWindow @relation(fields: [capacityWindowId], references: [id], onDelete: Cascade)
 
   @@unique([courtId, startTimeUTC])
   @@index([courtId])
   @@index([startTimeUTC])
+  @@index([capacityWindowId])
 }
 
 model Booking {
-  id            String        @id @default(uuid())
-  bookingCode   String?       @unique
-  userId        String?
-  turfId        String
-  courtId       String
-  slotId        String
-  paymentStatus PaymentStatus @default(PENDING)
-  bookingStatus BookingStatus @default(PENDING)
-  totalAmount   Float
-  bookingType   BookingType   @default(FULL)
-  courtUnits    Int           @default(2)
-  paymentTxId   String?
-  isOffline     Boolean       @default(false)
-  guestName     String?
-  guestPhone    String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  court         Court         @relation(fields: [courtId], references: [id], onDelete: Cascade)
-  slot          Slot          @relation(fields: [slotId], references: [id], onDelete: Cascade)
-  turf          Turf          @relation(fields: [turfId], references: [id], onDelete: Cascade)
-  user          User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  payment       Payment?
+  id             String        @id @default(uuid())
+  // Entry pass. Every booking in a multi-slot BookingGroup shares one code, so it is not unique per row.
+  bookingCode    String?
+  userId         String?
+  turfId         String
+  courtId        String
+  slotId         String
+  paymentStatus  PaymentStatus @default(PENDING)
+  bookingStatus  BookingStatus @default(PENDING)
+  totalAmount    Float
+  bookingType    BookingType   @default(FULL)
+  courtUnits     Int           @default(2)
+  paymentTxId    String?
+  isOffline      Boolean       @default(false)
+  guestName      String?
+  guestPhone     String?
+  guestEmail     String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  expiresAt      DateTime?
+  bookingGroupId String?
+  court          Court         @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  slot           Slot          @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  turf           Turf          @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  user           User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payment        Payment?
+  bookingGroup   BookingGroup? @relation(fields: [bookingGroupId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([turfId])
   @@index([courtId])
   @@index([slotId])
+  @@index([bookingCode])
+  @@index([bookingStatus, expiresAt])
+  @@index([bookingGroupId])
+}
+
+model BookingGroup {
+  id            String        @id @default(uuid())
+  userId        String
+  turfId        String
+  totalAmount   Float
+  bookingStatus BookingStatus @default(PENDING)
+  paymentStatus PaymentStatus @default(PENDING)
+  expiresAt     DateTime
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turf          Turf          @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  bookings      Booking[]
+  payment       Payment?
+
+  @@index([userId, createdAt])
+  @@index([bookingStatus, expiresAt])
+  @@index([turfId])
 }
 
 model Payment {
-  id                String        @id @default(uuid())
-  bookingId         String        @unique
-  razorpayOrderId   String        @unique
+  id                String          @id @default(uuid())
+  bookingId         String?         @unique
+  bookingGroupId    String?         @unique
+  razorpayOrderId   String          @unique
   razorpayPaymentId String?
   razorpaySignature String?
   amount            Float
-  currency          String        @default("INR")
+  currency          String          @default("INR")
   platformFee       Float
   ownerShare        Float
-  status            PaymentStatus @default(PENDING)
+  status            PaymentStatus   @default(PENDING)
+  provider          PaymentProvider @default(RAZORPAY)
   failureReason     String?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
-  booking           Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  refund            Refund?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  booking           Booking?        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  bookingGroup      BookingGroup?   @relation(fields: [bookingGroupId], references: [id], onDelete: Cascade)
 
   @@index([bookingId])
   @@index([status])
+}
+
+model Refund {
+  id                  String       @id @default(uuid())
+  paymentId           String       @unique
+  providerRefundId    String?      @unique
+  idempotencyKey      String       @unique
+  amountPaise         Int
+  currency            String       @default("INR")
+  status              RefundStatus @default(PENDING)
+  attemptCount        Int          @default(0)
+  nextAttemptAt       DateTime     @default(now())
+  processingStartedAt DateTime?
+  providerCreatedAt   DateTime?
+  processedAt         DateTime?
+  failureReason       String?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  payment             Payment      @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+}
+
+model EmailOutbox {
+  id                  String                @id @default(uuid())
+  eventKey            String                @unique
+  recipient           String
+  type                EmailNotificationType
+  payload             Json?
+  status              EmailOutboxStatus     @default(PENDING)
+  attempts            Int                   @default(0)
+  nextAttemptAt       DateTime              @default(now())
+  processingStartedAt DateTime?
+  sentAt              DateTime?
+  providerEmailId     String?
+  lastError           String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  @@index([status, nextAttemptAt])
+}
+
+/// Every change an admin makes from the admin dashboard: who, what, to which record. Never edited.
+model AdminAction {
+  id         String   @id @default(uuid())
+  /// Kept as plain text (no relation) so the log survives account deletion.
+  actorId    String
+  actorName  String
+  action     String
+  targetType String
+  targetId   String?
+  summary    String
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
+}
+
+/// Platform rules the super admin can change from the dashboard; a missing row uses the server default.
+model PlatformSetting {
+  key         String   @id
+  value       Float
+  updatedById String?
+  updatedAt   DateTime @updatedAt
 }
 
 enum Role {
   USER
   OWNER
   ADMIN
+  SUPER_ADMIN
+}
+
+enum OwnerApplicationStatus {
+  PENDING
+  INVITING
+  INVITED
+  REJECTED
+  COMPLETED
 }
 
 enum CourtType {
@@ -146,6 +349,15 @@ enum CourtType {
   CRICKET
   FOOTBALL
   PICKLEBALL
+  BADMINTON
+}
+
+enum CourtSurface {
+  HARD
+  CLAY
+  GRASS
+  SYNTHETIC
+  WOOD
 }
 
 enum TurfStatus {
@@ -176,4 +388,33 @@ enum PaymentStatus {
   PENDING
   SUCCESS
   FAILED
+}
+
+enum PaymentProvider {
+  RAZORPAY
+  MOCK
+}
+
+enum RefundStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+  RECONCILIATION_REQUIRED
+}
+
+enum EmailOutboxStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
+enum EmailNotificationType {
+  BOOKING_CONFIRMED
+  PAYMENT_SUCCEEDED
+  PAYMENT_FAILED
+  BOOKING_CANCELLED
+  REFUND_PROCESSED
+  REFUND_FAILED
 }

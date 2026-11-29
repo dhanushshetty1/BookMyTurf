@@ -303,7 +303,29 @@
   font-weight: 700;
 }
 
+.secondaryBtn:disabled,
+.modalActions .btn-primary:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.actionError {
+  margin: 0;
+  color: #B42318;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
 @media (max-width: 760px) {
+  .page {
+    min-height: 100dvh;
+    padding: calc(5.75rem + env(safe-area-inset-top)) 0.85rem calc(2rem + env(safe-area-inset-bottom));
+  }
+
+  .shell {
+    width: 100%;
+  }
+
   .header,
   .panelHeader {
     align-items: flex-start;
@@ -311,18 +333,122 @@
   }
 
   .header {
+    gap: 1rem;
     padding: 1rem;
+    border-radius: 14px;
+  }
+
+  .title {
+    font-size: clamp(1.8rem, 8vw, 2.5rem);
+    overflow-wrap: anywhere;
+  }
+
+  .subtitle {
+    margin-bottom: 0;
+    font-size: 0.96rem;
+  }
+
+  .browseLink {
+    width: 100%;
+    min-height: 46px;
+    white-space: normal;
+  }
+
+  .statsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .statCard {
+    min-height: 90px;
+    grid-template-columns: auto 1fr;
+    gap: 0.25rem;
+    padding: 0.8rem;
+  }
+
+  .statCard svg {
+    width: 34px;
+    height: 34px;
+    padding: 0.5rem;
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .statCard span,
+  .statCard strong {
+    grid-column: 2;
+  }
+
+  .statCard span {
+    font-size: 0.76rem;
+    align-self: end;
+  }
+
+  .statCard strong {
+    font-size: 1.25rem;
+    align-self: start;
   }
 
   .bookingItem {
     grid-template-columns: 1fr;
+    gap: 0.85rem;
+    padding: 0.9rem;
   }
 
-  .statsGrid {
+  .bookingMeta {
+    display: grid;
     grid-template-columns: 1fr;
+    gap: 0.55rem;
+    font-size: 0.86rem;
   }
 
   .bookingActions {
-    justify-content: space-between;
+    min-width: 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .iconButtons {
+    gap: 0.4rem;
+  }
+
+  .iconBtn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .panel {
+    padding: 0.95rem;
+    border-radius: 14px;
+  }
+
+  .panelHeader {
+    gap: 0.65rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .panelHeader h2 {
+    font-size: 1.4rem;
+  }
+
+  .emptyState {
+    padding: 1.5rem 1rem;
+  }
+
+  .modalOverlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal {
+    width: 100%;
+    max-width: none;
+    padding: 1.5rem 1.2rem calc(1.2rem + env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+  }
+
+  .modalIcon {
+    width: 40px;
+    height: 40px;
   }
 }

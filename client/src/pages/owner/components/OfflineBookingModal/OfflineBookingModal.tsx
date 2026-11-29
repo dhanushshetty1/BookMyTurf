@@ -2,90 +2,101 @@ import React, { useState, useEffect } from 'react';
 import styles from './OfflineBookingModal.module.css';
 import { bookingService } from '../../../../services/bookingService';
 import { turfService } from '../../../../services/turfService';
-import { X, User, Phone, CreditCard, AlertTriangle } from 'lucide-react';
+import { X, User, Phone, CreditCard, AlertTriangle, Mail } from 'lucide-react';
 import { formatTime } from '../../../../utils/formatTime';
 import { toIsoDateKey } from '../../../../utils/formatDate';
+import { phoneInputProps, sanitizePhoneInput } from '../../../../utils/phone';
+import { apiErrorMessage } from '../../../../utils/apiError';
+import { groupCourts } from '../../../../utils/courtSets';
+import { rupees, sportLabel } from '../../../../utils/money';
+import { useEscapeKey } from '../../../../hooks/useEscapeKey';
+import { useNow } from '../../../../hooks/useNow';
 
 interface OfflineBookingModalProps {
   onClose: () => void;
   onRefresh: () => void;
 }
 
-const displayToIsoDate = (date: string) => {
-  const match = date.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!match) return '';
-
-  const [, day, month, year] = match;
-  const iso = `${year}-${month}-${day}`;
-  const parsed = new Date(`${iso}T00:00:00`);
-  const isValid =
-    !Number.isNaN(parsed.getTime()) &&
-    parsed.getFullYear() === Number(year) &&
-    parsed.getMonth() + 1 === Number(month) &&
-    parsed.getDate() === Number(day);
-
-  return isValid ? iso : '';
+/** " · Football" for a court whose name doesn't already say its sport. */
+const sportSuffix = (court: { name?: string; type?: string }) => {
+  const sport = sportLabel(court.type);
+  return sport && !String(court.name || '').toLowerCase().includes(sport.toLowerCase()) ? ` · ${sport}` : '';
 };
 
-const normalizeDisplayDate = (value: string) => {
-  const digits = value.replace(/\D/g, '').slice(0, 8);
-  const day = digits.slice(0, 2);
-  const month = digits.slice(2, 4);
-  const year = digits.slice(4, 8);
-  return [day, month, year].filter(Boolean).join('/');
+type OfflineSlot = {
+  id: string;
+  status: string;
+  startTimeUTC?: string;
+  endTimeUTC?: string;
+  date?: string;
+  startTime?: string;
+  endTime?: string;
+  price?: number;
 };
 
 const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRefresh }) => {
   const [myTurf, setMyTurf] = useState<any>(null);
   const [selectedCourtId, setSelectedCourtId] = useState('');
-  const [date, setDate] = useState('');
-  const [displayDate, setDisplayDate] = useState('');
-  const [availableSlots, setAvailableSlots] = useState<any[]>([]);
+  // Most walk-ins play today, so the form starts there.
+  const [date, setDate] = useState(() => toIsoDateKey(new Date()));
   const [selectedSlot, setSelectedSlot] = useState('');
   const [bookingType, setBookingType] = useState<'FULL' | 'HALF'>('FULL');
   const [formData, setFormData] = useState({
     guestName: '',
     guestPhone: '',
-    totalAmount: 0
+    guestEmail: '',
   });
+  const [isLoadingTurf, setIsLoadingTurf] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  useEscapeKey(onClose, !isLoading);
+  const now = useNow();
+  const todayKey = toIsoDateKey(new Date());
 
   useEffect(() => {
     turfService.getMyTurfs().then(data => {
       if (data.length > 0) {
         setMyTurf(data[0]);
-        if (data[0].courts?.length > 0) {
-          setSelectedCourtId(data[0].courts[0].id);
-        }
+        // Start on the first open court; paused ones can't take bookings.
+        const firstOpen = groupCourts<any>(data[0].courts || [], data[0].courtSets)
+          .flatMap((entry) => (entry.kind === 'set' ? entry.courts : [entry.court]))
+          .find((court: any) => court.status === 'ACTIVE');
+        if (firstOpen) setSelectedCourtId(firstOpen.id);
       }
-    });
+    }).catch(() => {
+      setError('Could not load your courts. Close this window and try again.');
+    }).finally(() => setIsLoadingTurf(false));
   }, []);
 
-  useEffect(() => {
-    if (selectedCourtId && date && myTurf) {
-      const court = myTurf.courts?.find((c: any) => c.id === selectedCourtId);
-      if (court) {
-        const slots = (court.slots || []).filter((s: any) => {
-          const slotDateStr = toIsoDateKey(s.startTimeUTC || s.date);
-          return slotDateStr === date && (s.status === 'AVAILABLE' || (bookingType === 'HALF' && court.allowHalfCourtBooking && s.status === 'PARTIALLY_BOOKED'));
-        });
-        setAvailableSlots(slots);
-        setSelectedSlot('');
-      }
-    }
-  }, [selectedCourtId, date, myTurf, bookingType]);
-
   const selectedCourt = myTurf?.courts?.find((c: any) => c.id === selectedCourtId);
-  const getOfflineRate = (slot: any) => {
-    if (!selectedCourt) return slot?.price || 0;
-    const isWeekend = date ? [0, 6].includes(new Date(`${date}T00:00:00`).getDay()) : false;
+  // Slots that haven't started yet (the server refuses the rest), in time order.
+  const availableSlots: OfflineSlot[] = ((date && selectedCourt ? selectedCourt.slots || [] : []) as OfflineSlot[]).filter((slot: OfflineSlot) => {
+    const slotDate = toIsoDateKey(slot.startTimeUTC || slot.date);
+    return slotDate === date && Date.parse(slot.startTimeUTC || '') > now && (
+      slot.status === 'AVAILABLE' ||
+      (bookingType === 'HALF' && selectedCourt?.allowHalfCourtBooking && slot.status === 'PARTIALLY_BOOKED')
+    );
+  }).sort((a, b) => Date.parse(a.startTimeUTC || '') - Date.parse(b.startTimeUTC || ''));
+  const getOfflineRate = (slot?: OfflineSlot | null) => {
+    const durationMinutes = slot?.startTimeUTC && slot?.endTimeUTC
+      ? (new Date(slot.endTimeUTC).getTime() - new Date(slot.startTimeUTC).getTime()) / 60_000
+      : 60;
+    if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) return 0;
+    const dateKey = slot?.startTimeUTC ? toIsoDateKey(slot.startTimeUTC) : date;
+    const isWeekend = dateKey ? [0, 6].includes(new Date(`${dateKey}T00:00:00Z`).getUTCDay()) : false;
+    const storedRate = Number(slot?.price);
+    const courtRate = !selectedCourt
+      ? (storedRate || 0)
+      : (isWeekend ? selectedCourt.weekendPricePerHour || selectedCourt.pricePerHour : selectedCourt.pricePerHour);
+    const fullHourlyRate = Number.isFinite(storedRate) && storedRate > 0 ? storedRate : courtRate;
+    let hourlyRate = fullHourlyRate;
     if (bookingType === 'HALF') {
-      return isWeekend
-        ? selectedCourt.halfCourtWeekendPricePerHour || selectedCourt.halfCourtPricePerHour || Math.ceil((slot?.price || selectedCourt.weekendPricePerHour || selectedCourt.pricePerHour || 0) / 2)
-        : selectedCourt.halfCourtPricePerHour || Math.ceil((slot?.price || selectedCourt.pricePerHour || 0) / 2);
+      const halfRate = isWeekend
+        ? selectedCourt?.halfCourtWeekendPricePerHour || selectedCourt?.halfCourtPricePerHour
+        : selectedCourt?.halfCourtPricePerHour;
+      hourlyRate = halfRate || Math.ceil(fullHourlyRate / 2);
     }
-    return slot?.price || (isWeekend ? selectedCourt.weekendPricePerHour || selectedCourt.pricePerHour : selectedCourt.pricePerHour);
+    return Math.round(hourlyRate * durationMinutes / 60 * 100) / 100;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -94,25 +105,24 @@ const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRe
       setError('Please select a time slot.');
       return;
     }
-    
+
     setIsLoading(true);
     setError('');
 
     try {
-      const slot = availableSlots.find(s => s.id === selectedSlot);
       await bookingService.createOfflineBooking({
         turfId: myTurf.id,
         courtId: selectedCourtId,
         slotId: selectedSlot,
-        guestName: formData.guestName,
-        guestPhone: formData.guestPhone,
-        totalAmount: formData.totalAmount || getOfflineRate(slot),
+        guestName: formData.guestName.trim(),
+        guestPhone: formData.guestPhone.trim(),
+        guestEmail: formData.guestEmail.trim() || undefined,
         bookingType
       });
       onRefresh();
       onClose();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to create offline booking.');
+      setError(apiErrorMessage(err, 'Could not save this walk-in booking. Please try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -122,12 +132,15 @@ const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRe
     <div className={styles.modalOverlay}>
       <div className={styles.modalContent}>
         <div className={styles.modalHeader}>
-          <h2>Offline Booking Entry</h2>
-          <button onClick={onClose} className={styles.closeBtn}><X size={20} /></button>
+          <div>
+            <h2>Add a walk-in booking</h2>
+            <p className={styles.headerHint}>Books the slot so players can’t take it online. Payment is collected at the venue.</p>
+          </div>
+          <button type="button" onClick={onClose} className={styles.closeBtn} aria-label="Close walk-in booking"><X size={20} /></button>
         </div>
 
         {error && (
-          <div className={styles.errorAlert}>
+          <div className={styles.errorAlert} role="alert">
             <AlertTriangle size={16} /> {error}
           </div>
         )}
@@ -135,94 +148,122 @@ const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRe
         <form onSubmit={handleSubmit} className={styles.formContainer}>
           <div className={styles.formGrid}>
             <div className={styles.inputGroup}>
-              <label>Select Court</label>
-              <select value={selectedCourtId} onChange={e => setSelectedCourtId(e.target.value)} required>
-                <option value="">Choose a court...</option>
-                {myTurf?.courts?.map((c: any) => <option key={c.id} value={c.id}>{c.name} ({c.type})</option>)}
+              <label htmlFor="offline-booking-court">Court</label>
+              <select
+                id="offline-booking-court"
+                value={selectedCourtId}
+                onChange={event => {
+                  setSelectedCourtId(event.target.value);
+                  setBookingType('FULL');
+                  setSelectedSlot('');
+                }}
+                required
+                disabled={isLoadingTurf || !myTurf}
+              >
+                <option value="">Choose a court</option>
+                {groupCourts<any>(myTurf?.courts || [], myTurf?.courtSets).map((entry) => (entry.kind === 'set' ? (
+                  <optgroup key={entry.key} label={entry.set.name}>
+                    {entry.courts.map((c: any) => (
+                      <option key={c.id} value={c.id} disabled={c.status !== 'ACTIVE'}>{c.name}{c.status !== 'ACTIVE' ? ' (paused)' : ''}</option>
+                    ))}
+                  </optgroup>
+                ) : (
+                  <option key={entry.key} value={entry.court.id} disabled={entry.court.status !== 'ACTIVE'}>
+                    {entry.court.name}{sportSuffix(entry.court)}{entry.court.status !== 'ACTIVE' ? ' (paused)' : ''}
+                  </option>
+                )))}
               </select>
+              {!isLoadingTurf && myTurf?.courts?.length === 0 && <small>No courts yet. Add a court before recording a walk-in booking.</small>}
+              {!isLoadingTurf && !myTurf && !error && <small>Register your turf and add a court before recording a walk-in booking.</small>}
             </div>
 
             {selectedCourt?.allowHalfCourtBooking && (
               <div className={styles.inputGroup}>
-                <label>Booking Type</label>
+                <label>Booking type</label>
                 <div className={styles.segmented}>
-                  <button type="button" className={bookingType === 'FULL' ? styles.segmentActive : ''} onClick={() => setBookingType('FULL')}>Full court</button>
-                  <button type="button" className={bookingType === 'HALF' ? styles.segmentActive : ''} onClick={() => setBookingType('HALF')}>Half court</button>
+                  <button type="button" aria-pressed={bookingType === 'FULL'} className={bookingType === 'FULL' ? styles.segmentActive : ''} onClick={() => { setBookingType('FULL'); setSelectedSlot(''); }}>Full court</button>
+                  <button type="button" aria-pressed={bookingType === 'HALF'} className={bookingType === 'HALF' ? styles.segmentActive : ''} onClick={() => { setBookingType('HALF'); setSelectedSlot(''); }}>Half court</button>
                 </div>
               </div>
             )}
 
             <div className={styles.inputGroup}>
-              <label>Select Date</label>
+              <label htmlFor="offline-booking-date">Date</label>
               <input
-                type="text"
-                inputMode="numeric"
-                placeholder="dd/mm/yyyy"
-                value={displayDate}
+                id="offline-booking-date"
+                type="date"
+                min={todayKey}
+                value={date}
                 onChange={e => {
-                  const nextDisplayDate = normalizeDisplayDate(e.target.value);
-                  setDisplayDate(nextDisplayDate);
-                  setDate(displayToIsoDate(nextDisplayDate));
+                  setDate(e.target.value);
+                  setSelectedSlot('');
                 }}
-                pattern="\d{2}/\d{2}/\d{4}"
-                maxLength={10}
                 required
               />
             </div>
 
             <div className={styles.inputGroup}>
-              <label>Available Slots</label>
-              <select value={selectedSlot} onChange={e => {
-                setSelectedSlot(e.target.value);
-                const slot = availableSlots.find(s => s.id === e.target.value);
-                if (slot) setFormData({...formData, totalAmount: getOfflineRate(slot)});
-              }} required disabled={!date}>
-                <option value="">{date ? 'Choose slot...' : 'Select date first'}</option>
+              <label htmlFor="offline-booking-slot">Time</label>
+              <select id="offline-booking-slot" value={selectedSlot} onChange={e => setSelectedSlot(e.target.value)} required disabled={!date}>
+                <option value="" disabled>{!date ? 'Pick a date first' : availableSlots.length ? 'Choose a time' : 'No free slots on this date'}</option>
                 {availableSlots.map(s => (
                   <option key={s.id} value={s.id}>
-                    {formatTime(s.startTimeUTC || s.startTime)} - {formatTime(s.endTimeUTC || s.endTime)} ({s.status === 'PARTIALLY_BOOKED' ? '1/2 booked, ' : ''}Rs {getOfflineRate(s)})
+                    {formatTime(s.startTimeUTC || s.startTime || '')} – {formatTime(s.endTimeUTC || s.endTime || '')} · {s.status === 'PARTIALLY_BOOKED' ? '1/2 booked · ' : ''}{rupees(getOfflineRate(s))}
                   </option>
                 ))}
               </select>
             </div>
 
             <div className={styles.inputGroup}>
-              <label>Guest Name</label>
+              <label htmlFor="offline-guest-name">Guest name</label>
               <div className={styles.inputWrapper}>
-                <User size={18} />
-                <input 
-                  type="text" 
+                <User size={18} aria-hidden="true" />
+                <input
+                  id="offline-guest-name"
+                  type="text"
                   value={formData.guestName} 
                   onChange={e => setFormData({...formData, guestName: e.target.value})} 
-                  placeholder="Enter name"
+                  placeholder="Full name"
+                  minLength={2}
+                  maxLength={100}
                   required 
                 />
               </div>
             </div>
 
             <div className={styles.inputGroup}>
-              <label>Guest Phone</label>
+              <label htmlFor="offline-guest-phone">Guest phone</label>
               <div className={styles.inputWrapper}>
-                <Phone size={18} />
-                <input 
-                  type="tel" 
-                  value={formData.guestPhone} 
-                  onChange={e => setFormData({...formData, guestPhone: e.target.value})} 
-                  placeholder="Enter phone"
+                <Phone size={18} aria-hidden="true" />
+                <input
+                  id="offline-guest-phone"
+                  {...phoneInputProps}
+                  value={formData.guestPhone}
+                  onChange={e => setFormData({ ...formData, guestPhone: sanitizePhoneInput(e.target.value) })}
                   required 
                 />
               </div>
             </div>
 
             <div className={styles.inputGroup}>
-              <label>Amount Collected (Rs)</label>
+              <label htmlFor="offline-guest-email">Guest email (optional)</label>
               <div className={styles.inputWrapper}>
-                <CreditCard size={18} />
+                <Mail size={18} aria-hidden="true" />
+                <input id="offline-guest-email" type="email" autoComplete="email" value={formData.guestEmail} onChange={e => setFormData({...formData, guestEmail: e.target.value})} placeholder="To send a confirmation" />
+              </div>
+            </div>
+
+            <div className={styles.inputGroup}>
+              <label htmlFor="offline-booking-amount">Amount to collect</label>
+              <div className={styles.inputWrapper}>
+                <CreditCard size={18} aria-hidden="true" />
                 <input 
-                  type="number" 
-                  value={formData.totalAmount} 
-                  onChange={e => setFormData({...formData, totalAmount: parseInt(e.target.value)})} 
-                  required 
+                  id="offline-booking-amount"
+                  type="text"
+                  value={selectedSlot ? rupees(getOfflineRate(availableSlots.find(slot => slot.id === selectedSlot))) : ''}
+                  placeholder="Pick a time to see the price"
+                  readOnly
+                  aria-readonly="true"
                 />
               </div>
             </div>
@@ -231,7 +272,7 @@ const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRe
           <div className={styles.modalFooter}>
             <button type="button" className={styles.cancelBtn} onClick={onClose}>Cancel</button>
             <button type="submit" className={styles.submitBtn} disabled={isLoading || !selectedSlot}>
-              {isLoading ? 'Processing...' : 'Finalize Entry'}
+              {isLoading ? 'Saving…' : 'Save booking'}
             </button>
           </div>
         </form>

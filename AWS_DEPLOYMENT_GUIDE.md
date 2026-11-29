@@ -1,4 +1,4 @@
-# 🚀 BookMyTurf — Complete AWS Deployment Guide
+# 🚀 TurfArena — Complete AWS Deployment Guide
 
 > **Stack:** React (Vite + TypeScript) · Node.js (Express) · PostgreSQL (Prisma ORM) · Docker  
 > **AWS Services Used:** EC2 · RDS · S3 · CloudFront · ACM · Route 53 · IAM · Security Groups · ALB
@@ -126,7 +126,7 @@ Will be set in Step 4.
 
 ## 4. S3 Bucket — Image Storage
 
-> Turf images uploaded via multer currently go to local `/uploads`. On AWS they must go to S3.
+> Production uploads use the backend S3 storage mode. Local disk storage is for development only.
 
 ### 4.1 Create the Bucket
 
@@ -146,7 +146,7 @@ aws s3api put-public-access-block \
     "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"
 ```
 
-> Images will be served via **pre-signed URLs** from the backend — not directly public.
+> Keep the bucket private and serve images through CloudFront with Origin Access Control. Configure the app's `S3_PUBLIC_BASE_URL` as that HTTPS CloudFront distribution URL.
 
 ### 4.3 Enable Versioning (Optional but Recommended)
 
@@ -156,65 +156,19 @@ aws s3api put-bucket-versioning \
   --versioning-configuration Status=Enabled
 ```
 
-### 4.4 Set CORS Policy
+### 4.4 Configure Backend S3 Uploads
 
-Create file `s3-cors.json`:
-```json
-{
-  "CORSRules": [
-    {
-      "AllowedHeaders": ["*"],
-      "AllowedMethods": ["GET", "PUT", "POST", "DELETE"],
-      "AllowedOrigins": ["https://bookmyturf.com", "https://www.bookmyturf.com"],
-      "ExposeHeaders": ["ETag"],
-      "MaxAgeSeconds": 3000
-    }
-  ]
-}
-```
-
-Apply it:
-```bash
-aws s3api put-bucket-cors \
-  --bucket bookmyturf-images \
-  --cors-configuration file://s3-cors.json
-```
-
-### 4.5 Update Backend to Use S3 (multer-s3)
-
-Install in server:
-```bash
-cd server
-npm install @aws-sdk/client-s3 multer-s3
-```
-
-Update your multer config (in `core/middlewares/upload.middleware.js`):
-```js
-import { S3Client } from '@aws-sdk/client-s3';
-import multerS3 from 'multer-s3';
-import multer from 'multer';
-
-const s3 = new S3Client({ region: process.env.AWS_REGION });
-
-export const upload = multer({
-  storage: multerS3({
-    s3,
-    bucket: process.env.S3_BUCKET_NAME,
-    key: (req, file, cb) => {
-      cb(null, `uploads/${Date.now()}-${file.originalname}`);
-    },
-  }),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
-});
-```
-
-Add to server `.env`:
+The backend uses the AWS SDK already included in `server/package.json`. Set:
 ```
 AWS_REGION=ap-south-1
-S3_BUCKET_NAME=bookmyturf-images
+S3_BUCKET=bookmyturf-images
+S3_PUBLIC_BASE_URL=https://images.bookmyturf.com
+UPLOAD_STORAGE=s3
 ```
 
-> **Note:** Since the EC2 instance has the IAM role attached, no AWS keys are needed in the .env.
+Use the EC2 task/instance role rather than long-lived AWS keys. Grant only `s3:PutObject` and `s3:DeleteObject` for `arn:aws:s3:::bookmyturf-images/turf-images/*`; allow the CloudFront origin identity to read the image prefix. No S3 CORS policy is needed because uploads are sent by the backend, not directly by browsers.
+
+Uploads are staged in a private temporary directory, checked against JPEG/PNG/WebP signatures, and then uploaded with the detected content type. Do not expose the backend's temporary upload directory.
 
 ---
 
@@ -369,10 +323,17 @@ Paste:
 PORT=5000
 NODE_ENV=production
 DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@bookmyturf-db.xxxxxx.ap-south-1.rds.amazonaws.com:5432/bookmyturf?schema=public
-JWT_SECRET=your_super_strong_32_char_secret_here
+JWT_SECRET=<generate with: openssl rand -base64 48>
 CLIENT_URL=https://bookmyturf.com
 AWS_REGION=ap-south-1
-S3_BUCKET_NAME=bookmyturf-images
+S3_BUCKET=bookmyturf-images
+S3_PUBLIC_BASE_URL=https://images.bookmyturf.com
+UPLOAD_STORAGE=s3
+PAYMENT_MODE=RAZORPAY
+RAZORPAY_KEY_ID=rzp_live_...
+RAZORPAY_KEY_SECRET=<live secret from Razorpay>
+RAZORPAY_WEBHOOK_SECRET=<webhook secret configured in Razorpay>
+RAZORPAY_AUTOMATIC_CAPTURE_CONFIRMED=true
 ```
 
 Save: `Ctrl+X → Y → Enter`
@@ -381,10 +342,10 @@ Save: `Ctrl+X → Y → Enter`
 
 ```bash
 cd /home/ubuntu/bookmyturf/server
-npx prisma db push
+npx prisma migrate deploy
 ```
 
-You should see: `✔ Your database is now in sync with your Prisma schema.`
+This applies the committed migration history without changing schema outside migrations.
 
 ### 6.9 Start Backend with PM2
 
@@ -398,7 +359,7 @@ pm2 startup  # Follow the printed command to auto-start on reboot
 **Test the backend:**
 ```bash
 curl http://localhost:5000/health
-# Expected: {"status":"OK","message":"BookMyTurf API is running"}
+# Expected: {"status":"OK","message":"TurfArena API is running"}
 ```
 
 ### 6.10 Allocate Elastic IP (Static IP for EC2)
@@ -635,6 +596,11 @@ DATABASE_URL=postgresql://postgres:YOUR_RDS_PASSWORD@bookmyturf-db.xxxxxx.ap-sou
 
 # Auth
 JWT_SECRET=use_a_64_char_random_string_here_generate_with_openssl_rand
+EMAIL_OTP_SECRET=use_a_separate_64_char_random_secret
+
+# Resend transactional email (store these as backend secrets)
+RESEND_API_KEY=re_your_resend_api_key
+RESEND_FROM_EMAIL=TurfArena <bookings@your-verified-domain.com>
 
 # CORS
 CLIENT_URL=https://bookmyturf.com
@@ -643,6 +609,8 @@ CLIENT_URL=https://bookmyturf.com
 AWS_REGION=ap-south-1
 S3_BUCKET_NAME=bookmyturf-images
 ```
+
+Verify the sender domain in Resend and configure its DNS records before enabling signup. Do not put the Resend API key or OTP secret in the frontend environment. The database-backed email outbox is processed by the application worker; apply the committed Prisma migrations before starting new application instances. Resend accepting a message means it was queued by the provider, not necessarily delivered to the recipient.
 
 Generate a strong JWT secret:
 ```bash
@@ -678,8 +646,8 @@ npm install
 # Re-generate Prisma client
 npx prisma generate
 
-# Push schema changes to RDS
-npx prisma db push
+# Apply committed database migrations
+npx prisma migrate deploy
 
 # Restart the app
 pm2 restart bookmyturf-api
@@ -727,23 +695,9 @@ pm2 logs bookmyturf-api
 ### Application Security
 - [x] CORS restricted to `https://bookmyturf.com`
 - [x] JWT secret is long and random
-- [ ] Add **rate limiting** to Express:
-  ```bash
-  cd server && npm install express-rate-limit
-  ```
-  ```js
-  import rateLimit from 'express-rate-limit';
-  const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100 });
-  app.use('/api/', limiter);
-  ```
-- [ ] Add **helmet** for security headers:
-  ```bash
-  npm install helmet
-  ```
-  ```js
-  import helmet from 'helmet';
-  app.use(helmet());
-  ```
+- [ ] Configure `TRUST_PROXY_HOPS` for the exact trusted proxy chain (`1` with the nginx setup in this guide). Authentication and owner-application throttling use shared PostgreSQL counters; the general API limits (`RATE_LIMIT_READS_PER_MINUTE`, `RATE_LIMIT_WRITES_PER_MINUTE`) are kept in each process's memory, so with N processes a client gets up to N times the limit. Move them to a shared store (Redis) when that matters.
+- [ ] Set `DB_CONNECTION_LIMIT` so that (number of API processes) x limit stays below the RDS instance's `max_connections`, leaving room for migrations and admin tools.
+- [ ] Moving an existing server from local uploads to S3: after setting `UPLOAD_STORAGE=s3`, `AWS_REGION`, `S3_BUCKET` and `S3_PUBLIC_BASE_URL`, run `node --env-file=.env scripts/migrate-uploads-to-s3.js` (dry run), then again with `--apply`. Delete `uploads/` once the apps show photos from the CDN.
 
 ### IAM Security
 - [x] No root account used for deployment
@@ -842,7 +796,7 @@ PHASE 4 — Frontend Deployment
 [ ] 23. Point bookmyturf.com → CloudFront
 
 PHASE 5 — Security & Monitoring
-[ ] 24. Add rate limiting + helmet to backend
+[ ] 24. Apply Prisma migrations to the production database before starting application instances
 [ ] 25. Enable RDS automated backups
 [ ] 26. Set up CloudWatch CPU alarm
 [ ] 27. Test full flow end-to-end
@@ -865,5 +819,5 @@ PHASE 5 — Security & Monitoring
 
 ---
 
-*Guide generated for BookMyTurf — React + Node.js + PostgreSQL + Prisma stack.*  
+*Guide generated for TurfArena — React + Node.js + PostgreSQL + Prisma stack.*
 *Last updated: April 2026*

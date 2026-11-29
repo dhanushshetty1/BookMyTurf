@@ -1,28 +1,60 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 interface AuthState {
-  user: { id: string; name: string; role: string; token: string } | null;
+  user: AuthUser | null;
   isAuthenticated: boolean;
 }
 
+interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: 'USER' | 'OWNER' | 'ADMIN' | 'SUPER_ADMIN';
+  token: string;
+}
+
+const readStoredUser = (): AuthUser | null => {
+  try {
+    const rawUser = localStorage.getItem('user');
+    const token = localStorage.getItem('token');
+    if (!rawUser || !token) {
+      localStorage.removeItem('user');
+      localStorage.removeItem('token');
+      return null;
+    }
+    const user: unknown = JSON.parse(rawUser);
+    if (!user || typeof user !== 'object') throw new Error('Stored user data is invalid');
+    const candidate = user as Partial<AuthUser>;
+    if (typeof candidate.id !== 'string' || typeof candidate.name !== 'string'
+      || typeof candidate.email !== 'string'
+      || !['USER', 'OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(candidate.role || '')) {
+      throw new Error('Stored user data is invalid');
+    }
+    return { ...candidate, role: candidate.role as AuthUser['role'], token } as AuthUser;
+  } catch {
+    localStorage.removeItem('user');
+    localStorage.removeItem('token');
+    return null;
+  }
+};
+
+const storedUser = readStoredUser();
 const initialState: AuthState = {
-  user: localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user')!) : null,
-  isAuthenticated: !!localStorage.getItem('user'),
+  user: storedUser,
+  isAuthenticated: Boolean(storedUser),
 };
 
 const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
-    loginSuccess: (state, action: PayloadAction<any>) => {
+    loginSuccess: (state, action: PayloadAction<AuthUser>) => {
       state.user = action.payload;
       state.isAuthenticated = true;
-      localStorage.setItem('user', JSON.stringify(action.payload));
     },
     logout: (state) => {
       state.user = null;
       state.isAuthenticated = false;
-      localStorage.removeItem('user');
     },
   },
 });

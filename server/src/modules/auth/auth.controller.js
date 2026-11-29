@@ -21,6 +21,24 @@ export const loginUser = async (req, res, next) => {
   }
 };
 
+export const verifyEmail = async (req, res, next) => {
+  try {
+    res.json(await authService.verifyEmail(req.body.email, req.body.code));
+  } catch (error) {
+    if (error.status) res.status(error.status);
+    next(error);
+  }
+};
+
+export const resendEmailVerification = async (req, res, next) => {
+  try {
+    res.json(await authService.resendEmailVerification(req.body.email));
+  } catch (error) {
+    if (error.status) res.status(error.status);
+    next(error);
+  }
+};
+
 export const getUserProfile = async (req, res, next) => {
   try {
     const user = await authService.getProfile(req.user.id);
@@ -30,3 +48,29 @@ export const getUserProfile = async (req, res, next) => {
     next(error);
   }
 };
+
+const handle = (work) => async (req, res, next) => {
+  try {
+    res.json(await work(req));
+  } catch (error) {
+    if (error.status) res.status(error.status);
+    next(error);
+  }
+};
+
+export const updateProfile = handle((req) => authService.updateProfile(req.user.id, req.body));
+export const changePassword = handle((req) => authService.changePassword(req.user.id, req.body.currentPassword, req.body.newPassword));
+export const deleteOwnAccount = handle((req) => authService.deleteOwnAccount(req.user.id, req.body.password));
+
+const respond = (work) => async (req, res, next) => {
+  try {
+    res.json(await work(req));
+  } catch (error) {
+    if (error.status) res.status(error.status);
+    next(error);
+  }
+};
+
+export const requestPhoneCode = respond((req) => authService.requestPhoneCode(req.body.phone));
+export const verifyPhoneCode = respond((req) => authService.verifyPhoneCode(req.body.phone, req.body.code));
+export const completePhoneSignup = respond((req) => authService.completePhoneSignup(req.body));

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TurfArena splash — sport tiles (light)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&amp;family=Barlow+Condensed:ital,wght@0,700;1,800;1,900&amp;display=swap">
+<style>
+body{margin:0;background:#F4F7F2}
+a{color:#0F6B3A}a:hover{color:#06140E}
+@keyframes k2beam{0%{opacity:0}2%{opacity:.9}3%{opacity:.1}4.5%{opacity:1}5.5%{opacity:.3}8%,100%{opacity:1}}
+@keyframes k2lamp{0%{opacity:.15}2%{opacity:1}3%{opacity:.2}4.5%,100%{opacity:1}}
+@keyframes k2ghost{0%{opacity:0;transform:translateY(160px)}12%,100%{opacity:1;transform:none}}
+@keyframes k2slam{0%,8%{opacity:0;transform:scale(1.45)}12%{opacity:1;transform:scale(.92)}13.5%{transform:scale(1.05) translate(3px,-2px)}14.5%{transform:translate(-3px,2px)}15.5%{transform:translate(2px,0)}16.5%,100%{opacity:1;transform:none}}
+@keyframes k2shake{0%,12%{transform:none}12.7%{transform:translate(-4px,3px)}13.4%{transform:translate(4px,-2px)}14.1%{transform:translate(-2px,-1px)}14.8%,100%{transform:none}}
+@keyframes k2word{0%,15%{opacity:0;transform:translate(-420px,89px)}22.5%,100%{opacity:1;transform:none}}
+@keyframes k2tag{0%,19%{opacity:0;letter-spacing:.9em}26%,100%{opacity:1;letter-spacing:.32em}}
+@keyframes k2pline{0%,17%{transform:scaleX(0)}24%,100%{transform:scaleX(1)}}
+@keyframes k2roll{0%,19%{opacity:0;transform:translateX(-270px)}20%{opacity:1}32%{transform:translateX(5px)}35%,100%{opacity:1;transform:none}}
+@keyframes k2spin{0%,19%{transform:rotate(-640deg)}32%{transform:rotate(12deg)}35%,100%{transform:rotate(0)}}
+@keyframes k2kick{0%,84%{transform:none}91%,100%{transform:translateX(330px)}}
+@keyframes k2kspin{0%,84%{transform:none}91%,100%{transform:rotate(790deg)}}
+@keyframes k2tile{0%,19%{opacity:0;transform:translateY(24px)}24%,100%{opacity:1;transform:none}}
+@keyframes k2lit{0%,27%{border-color:rgba(6,20,14,0.14);color:#06140E;background-color:#FFFFFF;box-shadow:0 6px 16px rgba(6,20,14,0.06)}30%{border-color:#1B8A4B;color:#0F6B3A;background-color:#EEFFC2;box-shadow:0 0 0 4px rgba(198,255,61,0.55)}42%,100%{border-color:rgba(6,20,14,0.14);color:#06140E;background-color:#FFFFFF;box-shadow:0 6px 16px rgba(6,20,14,0.06)}}
+.k2-tile{animation:k2tile 4s cubic-bezier(.2,.9,.3,1) var(--iter) both}
+.k2-lit{animation:k2lit 4s ease-out var(--iter) both}
+@media (prefers-reduced-motion: reduce){.k2-tile,.k2-lit{animation:none}}
+@keyframes k2sweep{0%,24%{transform:translateX(0)}36%,100%{transform:translateX(480px)}}
+.k2-mask{-webkit-mask:url(../../../assets/ta-mark-light.png) center/100% 100% no-repeat;mask:url(../../../assets/ta-mark-light.png) center/100% 100% no-repeat}
+@keyframes k2bar{0%,26%{width:0}52%,100%{width:100%}}
+@keyframes k2in{0%,24%{opacity:0}30%,100%{opacity:1}}
+@keyframes k2blink{0%,49%{opacity:1}50%,100%{opacity:.25}}
+@keyframes k2exit{0%,92%{opacity:1}100%{opacity:0}}
+.k2-exit{animation:var(--exit) 4s linear var(--iter) both}
+.k2-stage{animation:k2shake 4s linear var(--iter) both}
+.k2-beam{animation:k2beam 4s linear var(--iter) both}
+.k2-lamp{animation:k2lamp 4s linear var(--iter) both}
+.k2-ghost{animation:k2ghost 4s cubic-bezier(.2,.9,.25,1) var(--iter) both}
+.k2-slam{animation:k2slam 4s cubic-bezier(.2,.9,.3,1) var(--iter) both}
+.k2-word{animation:k2word 4s cubic-bezier(.2,.9,.25,1) var(--iter) both}
+.k2-tag{animation:k2tag 4s cubic-bezier(.2,.9,.25,1) var(--iter) both}
+.k2-pline{animation:k2pline 4s cubic-bezier(.7,0,.2,1) var(--iter) both}
+.k2-roll{animation:k2roll 4s cubic-bezier(.15,.7,.3,1) var(--iter) both}
+.k2-spin{animation:k2spin 4s cubic-bezier(.15,.7,.3,1) var(--iter) both}
+.k2-kick{animation:var(--kick) 4s cubic-bezier(.6,0,.9,.6) var(--iter) both}
+.k2-kspin{animation:var(--kspin) 4s cubic-bezier(.6,0,.9,.6) var(--iter) both}
+.k2-sweep{animation:k2sweep 4s cubic-bezier(.5,0,.3,1) var(--iter) both}
+.k2-bar{animation:k2bar 4s steps(12,end) var(--iter) both}
+.k2-in{animation:k2in 4s ease-out var(--iter) both}
+.k2-blink{animation:k2blink 1s steps(1) infinite}
+@media (prefers-reduced-motion: reduce){.k2-exit,.k2-stage,.k2-beam,.k2-lamp,.k2-ghost,.k2-slam,.k2-word,.k2-tag,.k2-pline,.k2-roll,.k2-spin,.k2-kick,.k2-kspin,.k2-sweep,.k2-bar,.k2-in,.k2-blink{animation:none}}
+</style>
+<style>body{display:flex;align-items:center;justify-content:center;min-height:100vh}</style>
+</head>
+<body>
+<div style="--lime: #1B8A4B; --iter: infinite; --exit: k2exit; --kick: k2kick; --kspin: k2kspin; width: 390px; height: 844px; position: relative; overflow: hidden; background: #F4F7F2; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; color: #06140E">
+<div class="k2-exit" style="position: absolute; inset: 0">
+<div class="k2-stage" style="position: absolute; inset: 0">
+
+<div aria-hidden="true" style="position: absolute; inset: 0; background: radial-gradient(120% 60% at 50% 42%, #E3F7C4 0%, rgba(227,247,196,0) 70%)"></div>
+
+<div class="k2-beam" aria-hidden="true" style="position: absolute; left: -40px; top: -20px; width: 420px; height: 720px; transform-origin: 40px 20px; transform: rotate(-22deg); background: linear-gradient(180deg, rgba(27,138,75,0.20) 0%, rgba(27,138,75,0.06) 55%, rgba(27,138,75,0) 100%); clip-path: polygon(30px 0, 60px 0, 100% 100%, 46% 100%)"></div>
+<div class="k2-beam" aria-hidden="true" style="position: absolute; right: -40px; top: -20px; width: 420px; height: 720px; transform-origin: 380px 20px; transform: rotate(22deg); background: linear-gradient(180deg, rgba(27,138,75,0.20) 0%, rgba(27,138,75,0.06) 55%, rgba(27,138,75,0) 100%); clip-path: polygon(calc(100% - 60px) 0, calc(100% - 30px) 0, 54% 100%, 0 100%)"></div>
+
+<svg class="k2-lamp" aria-hidden="true" viewBox="0 0 60 40" style="position: absolute; left: 14px; top: 22px; width: 60px; height: 40px">
+<g fill="#06140E"><circle cx="8" cy="8" r="5"></circle><circle cx="22" cy="8" r="5"></circle><circle cx="36" cy="8" r="5"></circle><circle cx="50" cy="8" r="5"></circle><circle cx="8" cy="22" r="5"></circle><circle cx="22" cy="22" r="5"></circle><circle cx="36" cy="22" r="5"></circle><circle cx="50" cy="22" r="5"></circle></g>
+<rect x="2" y="32" width="56" height="3" fill="#1B8A4B"></rect>
+</svg>
+<svg class="k2-lamp" aria-hidden="true" viewBox="0 0 60 40" style="position: absolute; right: 14px; top: 22px; width: 60px; height: 40px">
+<g fill="#06140E"><circle cx="8" cy="8" r="5"></circle><circle cx="22" cy="8" r="5"></circle><circle cx="36" cy="8" r="5"></circle><circle cx="50" cy="8" r="5"></circle><circle cx="8" cy="22" r="5"></circle><circle cx="22" cy="22" r="5"></circle><circle cx="36" cy="22" r="5"></circle><circle cx="50" cy="22" r="5"></circle></g>
+<rect x="2" y="32" width="56" height="3" fill="#1B8A4B"></rect>
+</svg>
+
+<div class="k2-ghost" aria-hidden="true" style="position: absolute; left: -18px; top: 96px; font-family: Anton, Impact, sans-serif; font-size: 236px; line-height: 0.82; color: rgba(244,247,242,0); -webkit-text-stroke: 2px rgba(27,138,75,0.30); transform: skewX(-12deg); white-space: pre-line; letter-spacing: -0.01em">GAME
+ON</div>
+
+<div aria-hidden="true" style="position: absolute; left: 75px; top: 205px; width: 240px; height: 240px; border-radius: 50%; background: radial-gradient(closest-side, rgba(198,255,61,0.55), rgba(198,255,61,0.18) 55%, rgba(244,247,242,0) 100%)"></div>
+
+<div class="k2-slam" style="position: absolute; left: 65px; top: 250px; width: 260px; height: 142px">
+<div style="position: relative; width: 260px; height: 142px">
+<img src="../../../assets/ta-mark-light.png" alt="TurfArena logo" style="width: 260px; height: 142px; display: block">
+<div class="k2-mask" aria-hidden="true" style="position: absolute; inset: 0; overflow: hidden">
+<div class="k2-sweep" style="position: absolute; left: -130px; top: -20px; width: 90px; height: 182px">
+<div style="width: 100%; height: 100%; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.95), rgba(255,255,255,0)); transform: skewX(-20deg)"></div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="k2-word" style="position: absolute; left: 0; right: 0; top: 414px; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<h1 style="margin: 0; font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: 64px; line-height: 1; white-space: nowrap; letter-spacing: 0.02em; color: #06140E; transform: skewX(-12deg)">TURF ARENA</h1>
+<div style="width: 210px; height: 4px; background: var(--lime); transform: skewX(-12deg)"></div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; top: 506px; display: flex; justify-content: center">
+<p class="k2-tag" style="margin: 0; font-weight: 900; font-style: italic; font-size: 18px; letter-spacing: 0.32em; padding-left: 0.32em; color: #0F6B3A; white-space: nowrap">BOOK. PLAY. DOMINATE.</p>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; top: 566px; display: flex; justify-content: center; gap: 16px">
+<div class="k2-tile" style="animation-delay: 0.00s; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<div class="k2-lit" style="animation-delay: 0.00s; width: 84px; height: 84px; box-sizing: border-box; transform: skewX(-12deg); border: 1.5px solid rgba(6,20,14,0.14); background: #FFFFFF; color: #06140E; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" viewBox="0 0 32 32" style="width: 34px; height: 34px; transform: skewX(12deg)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="12"></circle><polygon points="16,10.5 21.2,14.3 19.2,20.4 12.8,20.4 10.8,14.3"></polygon><line x1="16" y1="10.5" x2="16" y2="4"></line><line x1="21.2" y1="14.3" x2="27.4" y2="12.3"></line><line x1="19.2" y1="20.4" x2="23" y2="25.7"></line><line x1="12.8" y1="20.4" x2="9" y2="25.7"></line><line x1="10.8" y1="14.3" x2="4.6" y2="12.3"></line></svg>
+</div>
+<span style="font-weight: 700; font-size: 12px; letter-spacing: 0.24em; color: rgba(6,20,14,0.72)">FOOTBALL</span>
+</div>
+<div class="k2-tile" style="animation-delay: 0.12s; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<div class="k2-lit" style="animation-delay: 0.30s; width: 84px; height: 84px; box-sizing: border-box; transform: skewX(-12deg); border: 1.5px solid rgba(6,20,14,0.14); background: #FFFFFF; color: #06140E; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" viewBox="0 0 32 32" style="width: 34px; height: 34px; transform: skewX(12deg)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 4 L27 9 L13 23 L8 18 Z"></path><line x1="8" y1="18" x2="4" y2="28"></line><line x1="13" y1="23" x2="4" y2="28"></line><circle cx="24" cy="24" r="3.5"></circle></svg>
+</div>
+<span style="font-weight: 700; font-size: 12px; letter-spacing: 0.24em; color: rgba(6,20,14,0.72)">CRICKET</span>
+</div>
+<div class="k2-tile" style="animation-delay: 0.24s; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<div class="k2-lit" style="animation-delay: 0.60s; width: 84px; height: 84px; box-sizing: border-box; transform: skewX(-12deg); border: 1.5px solid rgba(6,20,14,0.14); background: #FFFFFF; color: #06140E; display: flex; align-items: center; justify-content: center">
+<svg aria-hidden="true" viewBox="0 0 32 32" style="width: 34px; height: 34px; transform: skewX(12deg)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="13" cy="12" rx="8" ry="9" transform="rotate(-30 13 12)"></ellipse><line x1="18" y1="19" x2="26" y2="28"></line><circle cx="25" cy="7" r="3.5"></circle></svg>
+</div>
+<span style="font-weight: 700; font-size: 12px; letter-spacing: 0.24em; color: rgba(6,20,14,0.72)">PICKLEBALL</span>
+</div>
+</div>
+
+<div class="k2-in" style="position: absolute; left: 32px; right: 32px; bottom: 64px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<span style="font-weight: 700; font-size: 13px; letter-spacing: 0.3em; color: rgba(6,20,14,0.7)">WARMING UP</span>
+<div style="display: flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; background: #FF5A1F; color: #06140E; transform: skewX(-12deg)">
+<span class="k2-blink" style="width: 8px; height: 8px; border-radius: 50%; background: #06140E; display: block"></span>
+<span style="font-weight: 900; font-style: italic; font-size: 14px; letter-spacing: 0.12em; line-height: 1">LIVE</span>
+</div>
+</div>
+<div role="progressbar" aria-label="Loading" style="height: 14px; transform: skewX(-12deg); background: repeating-linear-gradient(90deg, rgba(6,20,14,0.10) 0px, rgba(6,20,14,0.10) 22px, rgba(6,20,14,0) 22px, rgba(6,20,14,0) 27px)">
+<div class="k2-bar" style="width: 100%; height: 100%; background: repeating-linear-gradient(90deg, var(--lime) 0px, var(--lime) 22px, rgba(6,20,14,0) 22px, rgba(6,20,14,0) 27px)"></div>
+</div>
+</div>
+
+</div>
+</div>
+</div>
+</body>
+</html>

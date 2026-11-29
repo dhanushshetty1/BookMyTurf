@@ -2,7 +2,13 @@ import React, { useState } from 'react';
 import styles from '../../OwnerTurfs/OwnerTurfs.module.css';
 import { turfService } from '../../../../services/turfService';
 import { X, Upload, Trash2, Plus, Star } from 'lucide-react';
-import { IMAGE_BASE_URL } from '../../../../config';
+import { resolveImageUrl } from '../../../../utils/imageUrl';
+import { phoneInputProps, sanitizePhoneInput, toPhoneDigits } from '../../../../utils/phone';
+import { apiErrorMessage } from '../../../../utils/apiError';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import { TimePicker } from '@mui/x-date-pickers/TimePicker';
+import dayjs, { Dayjs } from 'dayjs';
 
 interface TurfModalProps {
   turf: any | null;
@@ -20,7 +26,7 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
     location: turf?.location || '',
     openingTime: turf?.openingTime || '',
     closingTime: turf?.closingTime || '',
-    contactNumber: turf?.contactNumber || '',
+    contactNumber: toPhoneDigits(turf?.contactNumber),
     address: turf?.address || '',
     facilities: turf?.facilities || [],
     status: turf?.status || 'ACTIVE',
@@ -30,6 +36,12 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
   });
   
   const [courts, setCourts] = useState<any[]>(turf?.courts || []);
+  /**
+   * Courts are part of this form only when registering a turf. Afterwards each court (and each
+   * court set) is edited on its own card: re-saving them all here sent set prices the server
+   * refuses, and deleted courts without asking.
+   */
+  const managesCourts = !turf;
   const [parseStatus, setParseStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [files, setFiles] = useState<File[]>([]);
   const [existingImages, setExistingImages] = useState<string[]>(turf?.images || []);
@@ -84,7 +96,7 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
 
     try {
       // 1. Extract Address/Name from /place/
-      const placeMatch = url.match(/\/place\/([^\/]+)\//);
+      const placeMatch = url.match(/\/place\/([^/]+)\//);
       if (placeMatch && placeMatch[1]) {
         const extractedName = decodeURIComponent(placeMatch[1].replace(/\+/g, ' '));
         if (!formData.address || formData.address === '') {
@@ -130,7 +142,7 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
            setParseStatus('error');
         }
       }
-    } catch (err) {
+    } catch {
       setParseStatus('error');
     }
   };
@@ -179,7 +191,7 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
       return;
     }
 
-    if (courts.length === 0) {
+    if (managesCourts && courts.length === 0) {
       setError('At least one court is required');
       setIsLoading(false);
       return;
@@ -221,17 +233,7 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
         savedTurf = await turfService.createTurf(data);
       }
 
-      // Sync courts
-      if (turf) {
-        const existingCourtIds = turf.courts?.map((c: any) => c.id) || [];
-        const currentCourtIds = courts.map(c => c.id);
-        const toDelete = existingCourtIds.filter((id: string) => !currentCourtIds.includes(id));
-        for (const id of toDelete) {
-          await turfService.deleteCourt(id);
-        }
-      }
-
-      for (const court of courts) {
+      for (const court of managesCourts ? courts : []) {
         const courtData = {
           name: court.name,
           type: court.type,
@@ -253,7 +255,7 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
       onRefresh();
       onClose();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to save turf details.');
+      setError(apiErrorMessage(err, 'Failed to save turf details.'));
     } finally {
       setIsLoading(false);
     }
@@ -263,23 +265,25 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
     <div className={styles.modalOverlay}>
       <div className={styles.modalContent}>
         <div className={styles.modalHeader}>
-          <h2>{turf ? 'Edit Turf Facility' : 'Register New Turf Facility'}</h2>
-          <button onClick={onClose} className={styles.closeBtn}><X size={24} /></button>
+          <h2>{turf ? 'Edit facility' : 'Register your turf'}</h2>
+          <button type="button" onClick={onClose} className={styles.closeBtn} aria-label="Close turf form"><X size={24} /></button>
         </div>
 
         {error && <div className={styles.errorAlert}>{error}</div>}
 
         <form onSubmit={handleSubmit} className={styles.formContainer}>
           <div className={styles.formSection}>
-            <h3 className={`${styles.sectionHeading} ${styles.sectionHeadingTight}`}>Basic Info</h3>
+            <h3 className={`${styles.sectionHeading} ${styles.sectionHeadingTight}`}>Basic info</h3>
             <div className={styles.formGrid}>
               <div className={styles.inputGroup}>
-                <label>Turf Name</label>
+                <label>Turf name</label>
                 <input 
                   type="text" 
                   value={formData.name} 
                   onChange={e => setFormData({ ...formData, name: e.target.value })} 
-                  placeholder="e.g. Empire Sports Arena" 
+                  placeholder="e.g. Empire Sports Arena"
+                  minLength={2}
+                  maxLength={150}
                   required 
                 />
               </div>
@@ -289,123 +293,128 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
                   type="text" 
                   value={formData.location} 
                   onChange={e => setFormData({ ...formData, location: e.target.value })} 
-                  placeholder="e.g. MG Road, Bangalore" 
+                  placeholder="e.g. MG Road, Bangalore"
+                  minLength={2}
+                  maxLength={250}
                   required 
                 />
               </div>
             </div>
           </div>
 
-          <div className={styles.formSection}>
-            <div className={styles.sectionHeaderRow}>
-              <h3 className={`${styles.sectionHeading} ${styles.sectionHeadingFlush}`}>Courts Management</h3>
-              <button type="button" onClick={handleAddCourt} className={`${styles.addSidebarBtn} ${styles.addCompactBtn}`}>
-                <Plus size={14} /> Add Court
-              </button>
-            </div>
-            
-            <div className={styles.courtList}>
-              {courts.map((court) => (
-                <div key={court.id} className={styles.courtEditor}>
-                   <div className={styles.formGrid}>
-                      <div className={styles.inputGroup}>
-                        <label>Court Name</label>
-                        <input type="text" value={court.name} onChange={e => handleCourtChange(court.id, 'name', e.target.value)} placeholder="e.g. Court 1" required />
-                      </div>
-                      <div className={styles.inputGroup}>
-                        <label>Type</label>
-                        <select value={court.type} onChange={e => handleCourtChange(court.id, 'type', e.target.value)}>
-                           <option value="CRICKET">Cricket</option>
-                           <option value="FOOTBALL">Football</option>
-                           <option value="CRICKET_FOOTBALL">Cricket/Football</option>
-                           <option value="TENNIS">Tennis</option>
-                           <option value="PICKLEBALL">Pickleball</option>
-                        </select>
-                      </div>
-                      <div className={styles.inputGroup}>
-                        <label>Price (Rs/hr)</label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          value={court.pricePerHour}
-                          onChange={e => handleCourtChange(court.id, 'pricePerHour', e.target.value)}
-                          required
-                        />
-                      </div>
-                      <div className={styles.inputGroup}>
-                        <label>Weekend (Rs/hr)</label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          value={court.weekendPricePerHour}
-                          onChange={e => handleCourtChange(court.id, 'weekendPricePerHour', e.target.value)}
-                        />
-                      </div>
-                      <div className={`${styles.inlineToggleRow} ${styles.fullSpan}`}>
-                        <div>
-                          <label>Half Court Booking</label>
-                          <p>Allow two half-court bookings in the same time slot.</p>
+          {managesCourts && (
+            <div className={styles.formSection}>
+              <div className={styles.sectionHeaderRow}>
+                <h3 className={`${styles.sectionHeading} ${styles.sectionHeadingFlush}`}>Courts</h3>
+                <button type="button" onClick={handleAddCourt} className={`${styles.addSidebarBtn} ${styles.addCompactBtn}`}>
+                  <Plus size={14} /> Add court
+                </button>
+              </div>
+              
+              <div className={styles.courtList}>
+                {courts.map((court) => (
+                  <div key={court.id} className={styles.courtEditor}>
+                     <div className={styles.formGrid}>
+                        <div className={styles.inputGroup}>
+                          <label>Court name</label>
+                          <input type="text" value={court.name} onChange={e => handleCourtChange(court.id, 'name', e.target.value)} placeholder="e.g. Court 1" minLength={2} maxLength={100} required />
                         </div>
-                        <button
-                          type="button"
-                          className={`${styles.toggleSwitch} ${court.allowHalfCourtBooking ? styles.toggleSwitchOn : ''}`}
-                          onClick={() => handleCourtChange(court.id, 'allowHalfCourtBooking', !court.allowHalfCourtBooking)}
-                          aria-pressed={Boolean(court.allowHalfCourtBooking)}
-                        >
-                          <span />
-                        </button>
-                      </div>
-                      {court.allowHalfCourtBooking && (
-                        <>
-                          <div className={styles.inputGroup}>
-                            <label>Half Court (Rs/hr)</label>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              value={court.halfCourtPricePerHour || ''}
-                              onChange={e => handleCourtChange(court.id, 'halfCourtPricePerHour', e.target.value)}
-                              required
-                            />
+                        <div className={styles.inputGroup}>
+                          <label>Type</label>
+                          <select value={court.type} onChange={e => handleCourtChange(court.id, 'type', e.target.value)}>
+                             <option value="CRICKET">Cricket</option>
+                             <option value="FOOTBALL">Football</option>
+                             <option value="CRICKET_FOOTBALL">Cricket/Football</option>
+                             <option value="TENNIS">Tennis</option>
+                             <option value="PICKLEBALL">Pickleball</option>
+                             <option value="BADMINTON">Badminton</option>
+                          </select>
+                        </div>
+                        <div className={styles.inputGroup}>
+                          <label>Price (Rs/hr)</label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            value={court.pricePerHour}
+                            onChange={e => handleCourtChange(court.id, 'pricePerHour', e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div className={styles.inputGroup}>
+                          <label>Weekend (Rs/hr)</label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            value={court.weekendPricePerHour}
+                            onChange={e => handleCourtChange(court.id, 'weekendPricePerHour', e.target.value)}
+                          />
+                        </div>
+                        <div className={`${styles.inlineToggleRow} ${styles.fullSpan}`}>
+                          <div>
+                            <label>Half court booking</label>
+                            <p>Allow two half-court bookings in the same time slot.</p>
                           </div>
-                          <div className={styles.inputGroup}>
-                            <label>Half Weekend (Rs/hr)</label>
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              value={court.halfCourtWeekendPricePerHour || ''}
-                              onChange={e => handleCourtChange(court.id, 'halfCourtWeekendPricePerHour', e.target.value)}
-                            />
-                          </div>
-                        </>
-                      )}
-                      <div className={styles.removeCourtWrap}>
-                        <button type="button" onClick={() => handleRemoveCourt(court.id)} className={styles.removeCourtBtn}>
-                          <Trash2 size={18} />
-                        </button>
-                      </div>
-                   </div>
-                </div>
-              ))}
+                          <button
+                            type="button"
+                            className={`${styles.toggleSwitch} ${court.allowHalfCourtBooking ? styles.toggleSwitchOn : ''}`}
+                            onClick={() => handleCourtChange(court.id, 'allowHalfCourtBooking', !court.allowHalfCourtBooking)}
+                            aria-pressed={Boolean(court.allowHalfCourtBooking)}
+                          >
+                            <span />
+                          </button>
+                        </div>
+                        {court.allowHalfCourtBooking && (
+                          <>
+                            <div className={styles.inputGroup}>
+                              <label>Half court (Rs/hr)</label>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                value={court.halfCourtPricePerHour || ''}
+                                onChange={e => handleCourtChange(court.id, 'halfCourtPricePerHour', e.target.value)}
+                                required
+                              />
+                            </div>
+                            <div className={styles.inputGroup}>
+                              <label>Half weekend (Rs/hr)</label>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                value={court.halfCourtWeekendPricePerHour || ''}
+                                onChange={e => handleCourtChange(court.id, 'halfCourtWeekendPricePerHour', e.target.value)}
+                              />
+                            </div>
+                          </>
+                        )}
+                        <div className={styles.removeCourtWrap}>
+                          <button type="button" onClick={() => handleRemoveCourt(court.id)} className={styles.removeCourtBtn}>
+                            <Trash2 size={18} />
+                          </button>
+                        </div>
+                     </div>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className={styles.formSection}>
-            <h3 className={styles.sectionHeading}>Location & Contact</h3>
+            <h3 className={styles.sectionHeading}>Location and contact</h3>
             <div className={styles.inputGroup}>
-              <label>Detailed Address</label>
-              <textarea value={formData.address} onChange={e => setFormData({ ...formData, address: e.target.value })} rows={2} placeholder="Full address..." />
+              <label>Full address</label>
+              <textarea value={formData.address} onChange={e => setFormData({ ...formData, address: e.target.value })} rows={2} maxLength={500} placeholder="Full address..." />
             </div>
             <div className={styles.formGrid}>
               <div className={styles.inputGroup}>
-                <label>Contact Number</label>
-                <input type="tel" value={formData.contactNumber} onChange={e => setFormData({ ...formData, contactNumber: e.target.value })} placeholder="e.g. +91 9876543210" />
+                <label>Contact number</label>
+                <input {...phoneInputProps} value={formData.contactNumber} onChange={e => setFormData({ ...formData, contactNumber: sanitizePhoneInput(e.target.value) })} />
               </div>
               <div className={styles.inputGroup}>
-                <label>Google Maps Link</label>
+                <label>Google Maps link</label>
                 <input type="url" value={formData.googleMapsUrl} onChange={handleGoogleMapsUrlChange} placeholder="Paste link to extract coordinates" />
               </div>
             </div>
@@ -417,16 +426,30 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
 
           <div className={styles.formSection}>
             <h3 className={styles.sectionHeading}>Operations</h3>
-            <div className={styles.formGrid}>
-              <div className={styles.inputGroup}>
-                <label>Opening Time</label>
-                <input type="time" value={formData.openingTime} onChange={e => setFormData({ ...formData, openingTime: e.target.value })} />
+            <LocalizationProvider dateAdapter={AdapterDayjs}>
+              <div className={styles.formGrid}>
+                <div className={styles.inputGroup}>
+                  <label>Opening time</label>
+                  <TimePicker
+                    value={formData.openingTime ? dayjs(formData.openingTime, 'HH:mm') : null}
+                    onChange={(val: Dayjs | null) =>
+                      setFormData({ ...formData, openingTime: val ? val.format('HH:mm') : '' })
+                    }
+                    slotProps={{ textField: { size: 'small', fullWidth: true } }}
+                  />
+                </div>
+                <div className={styles.inputGroup}>
+                  <label>Closing time</label>
+                  <TimePicker
+                    value={formData.closingTime ? dayjs(formData.closingTime, 'HH:mm') : null}
+                    onChange={(val: Dayjs | null) =>
+                      setFormData({ ...formData, closingTime: val ? val.format('HH:mm') : '' })
+                    }
+                    slotProps={{ textField: { size: 'small', fullWidth: true } }}
+                  />
+                </div>
               </div>
-              <div className={styles.inputGroup}>
-                <label>Closing Time</label>
-                <input type="time" value={formData.closingTime} onChange={e => setFormData({ ...formData, closingTime: e.target.value })} />
-              </div>
-            </div>
+            </LocalizationProvider>
           </div>
 
           <div className={styles.formSection}>
@@ -457,13 +480,13 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
               {existingImages.map((imgUrl, idx) => (
                 <div key={`exist-${idx}`} className={`${styles.imagePreviewCard} ${coverImage === imgUrl ? styles.isCover : ''}`}>
                   {coverImage === imgUrl && <div className={styles.coverRibbon}>COVER</div>}
-                  <img src={`${IMAGE_BASE_URL}${imgUrl}`} alt="Preview" />
+                  <img src={resolveImageUrl(imgUrl)} alt="Preview" />
                   <div className={styles.previewOverlay}>
                     <button 
                       type="button" 
                       className={`${styles.overlayActionBtn} ${coverImage === imgUrl ? styles.isCover : ''}`}
                       onClick={() => setCoverImage(imgUrl)}
-                      title="Set as Cover"
+                      title="Set as cover"
                     >
                       <Star size={18} fill={coverImage === imgUrl ? "currentColor" : "none"} />
                     </button>
@@ -471,7 +494,7 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
                       type="button" 
                       className={`${styles.overlayActionBtn} ${styles.removeBtn}`}
                       onClick={() => removeExistingImage(idx)}
-                      title="Remove Image"
+                      title="Remove photo"
                     >
                       <Trash2 size={18} />
                     </button>
@@ -481,13 +504,13 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
               {files.map((fileObj, idx) => (
                 <div key={`new-${idx}`} className={`${styles.imagePreviewCard} ${coverImage === fileObj.name ? styles.isCover : ''}`}>
                   {coverImage === fileObj.name && <div className={styles.coverRibbon}>COVER</div>}
-                  <img src={URL.createObjectURL(fileObj)} alt="New Preview" />
+                  <img src={URL.createObjectURL(fileObj)} alt="New photo preview" />
                   <div className={styles.previewOverlay}>
                     <button 
                       type="button" 
                       className={`${styles.overlayActionBtn} ${coverImage === fileObj.name ? styles.isCover : ''}`}
                       onClick={() => setCoverImage(fileObj.name)}
-                      title="Set as Cover"
+                      title="Set as cover"
                     >
                       <Star size={18} fill={coverImage === fileObj.name ? "currentColor" : "none"} />
                     </button>
@@ -495,7 +518,7 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
                       type="button" 
                       className={`${styles.overlayActionBtn} ${styles.removeBtn}`}
                       onClick={() => removeNewImage(idx)}
-                      title="Remove Image"
+                      title="Remove photo"
                     >
                       <Trash2 size={18} />
                     </button>
@@ -508,7 +531,7 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
           <div className={styles.modalFooter}>
             <button type="button" className={styles.cancelBtn} onClick={onClose}>Cancel</button>
             <button type="submit" className={styles.saveBtn} disabled={isLoading}>
-              {isLoading ? 'Saving...' : 'Save Turf Details'}
+              {isLoading ? 'Saving…' : 'Save turf details'}
             </button>
           </div>
         </form>

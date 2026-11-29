@@ -26,11 +26,29 @@ export const formatTime = (timeInput: string | Date): string => {
     return `${hours12}:${formattedMinutes} ${ampm}`;
   }
 
-  const hours = date.getHours();
-  const minutes = date.getMinutes();
+  if (Number.isNaN(date.getTime())) return '';
+
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const hours = Number(parts.find(part => part.type === 'hour')?.value);
+  const minutes = Number(parts.find(part => part.type === 'minute')?.value);
   const ampm = hours >= 12 ? 'PM' : 'AM';
   const hours12 = hours % 12 || 12;
   const formattedMinutes = minutes < 10 ? `0${minutes}` : minutes;
   
   return `${hours12}:${formattedMinutes} ${ampm}`;
+};
+
+export const getHourInIndia = (timeInput: string | Date): number => {
+  const date = timeInput instanceof Date ? timeInput : new Date(timeInput);
+  if (Number.isNaN(date.getTime())) return Number.NaN;
+  return Number(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).format(date));
 };

@@ -31,7 +31,7 @@ export const extractImages = ({
   // 1. Process uploaded files
   if (reqFiles && reqFiles.length > 0) {
     reqFiles.forEach(file => {
-      const url = `/uploads/${file.filename}`;
+      const url = file.url || `/uploads/${file.filename}`;
       if (coverIdentifier === file.originalname) {
         coverPath = url;
       } else {

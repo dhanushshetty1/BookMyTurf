@@ -137,6 +137,13 @@
   color: var(--primary-blue);
 }
 
+.modeSwitch button:focus-visible,
+.filterBtn:focus-visible,
+.bookBtn:focus-visible {
+  outline: 3px solid rgba(250, 204, 21, 0.9);
+  outline-offset: 2px;
+}
+
 .toolbar {
   display: grid;
   grid-template-columns: minmax(260px, 1fr) auto;
@@ -311,18 +318,26 @@
 
 .priceCell {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 0.65rem;
+}
+
+.priceOption {
+  display: grid;
   gap: 0.2rem;
-  color: var(--heading-color);
 }
 
-.priceCell strong {
-  color: var(--primary-green);
-}
-
-.priceCell span {
+.priceOption span {
   color: var(--text-muted);
   font-size: 0.82rem;
   font-weight: 700;
+}
+
+.priceOption strong {
+  color: var(--primary-green);
+  font-size: 1rem;
+  font-weight: 900;
+  white-space: nowrap;
 }
 
 .bookBtn {
@@ -357,6 +372,16 @@
   margin: 0;
 }
 
+.clearFiltersBtn {
+  min-height: 44px;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--primary-blue);
+  font-weight: 800;
+}
+
 @media (max-width: 940px) {
   .toolbar,
   .header {
@@ -389,4 +414,43 @@
   .bookBtn {
     width: 100%;
   }
+}
+
+.tableHeaderHidden {
+  display: none;
+}
+
+.rowsCards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  align-items: stretch;
+}
+
+.rowCard {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.9rem;
+}
+
+.rowCard .primaryCell {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.rowCard .thumb {
+  width: 100%;
+  height: auto;
+  min-height: 150px;
+  flex-basis: 150px;
+}
+
+.rowCard .priceCell {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.rowCard .bookBtn {
+  width: 100%;
+  margin-top: auto;
 }

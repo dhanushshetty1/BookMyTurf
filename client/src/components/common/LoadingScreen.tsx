@@ -15,22 +15,22 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({
 }) => {
   return (
     <motion.section
-      className={`bmt-splash-container ${fullScreen ? 'min-h-screen' : 'h-full'}`}
+      className={`turf-arena-splash-container ${fullScreen ? 'min-h-screen' : 'h-full'}`}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, scale: 1.015, filter: "blur(10px)" }}
       transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
     >
-      <div className="bmt-splash-overlay" />
+      <div className="turf-arena-splash-overlay" />
       
       <motion.div
-        className="bmt-splash-content"
+        className="turf-arena-splash-content"
         initial={{ y: 18, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
       >
         <motion.div
-          className="bmt-logo-wrapper"
+          className="turf-arena-logo-wrapper"
           animate={{
             scale: [1, 1.045, 1],
             boxShadow: [
@@ -42,34 +42,34 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({
           transition={{ duration: 1.65, repeat: Infinity, ease: "easeInOut" }}
         >
           <motion.span
-            className="bmt-logo-shimmer"
+            className="turf-arena-logo-shimmer"
             animate={{ x: ["-120%", "120%"] }}
             transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
           />
           <img
-            src="/logo-icon.png"
-            alt="BookMyTurf Logo"
-            className="bmt-logo-img"
+            src="/TurfArena-logo.png"
+            alt="TurfArena logo"
+            className="turf-arena-logo-img"
           />
         </motion.div>
 
         <motion.div
-          className="bmt-splash-text"
+          className="turf-arena-splash-text"
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.25, duration: 0.6 }}
         >
-          <p className="bmt-splash-eyebrow">
-            BookMyTurf
+          <p className="turf-arena-splash-eyebrow">
+            TurfArena
           </p>
-          <h1 className="bmt-splash-title">
+          <h1 className="turf-arena-splash-title">
             {message}
           </h1>
         </motion.div>
 
-        <div className="bmt-progress-container">
+        <div className="turf-arena-progress-container">
           <motion.div
-            className="bmt-progress-bar"
+            className="turf-arena-progress-bar"
             initial={{ width: "0%" }}
             animate={{ width: `${progress}%` }}
             transition={{ duration: 2.35, ease: [0.65, 0, 0.35, 1] }}

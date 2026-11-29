@@ -1,0 +1,78 @@
+{
+  "expo": {
+    "name": "TurfArena",
+    "slug": "turfarena",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "in.co.turfarena.app",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationWhenInUseUsageDescription": "TurfArena uses your location to show the closest turfs first.",
+        "NSPhotoLibraryUsageDescription": "TurfArena needs your photos to upload turf and court images.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#06140E",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "in.co.turfarena.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-secure-store",
+      "expo-notifications",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "TurfArena uses your location to show the closest turfs first."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "TurfArena needs your photos to upload turf and court images.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/ta-mark-light.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#F4F7F2",
+          "dark": {
+            "image": "./assets/ta-mark.png",
+            "backgroundColor": "#06140E"
+          }
+        }
+      ],
+      "expo-image",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "TurfArena adds your booked games to your calendar."
+        }
+      ]
+    ],
+    "scheme": "turfarena"
+  }
+}

@@ -1,8 +1,12 @@
 export const errorHandler = (err, req, res, next) => {
   console.error(err.stack);
 
-  let statusCode = res.statusCode === 200 ? 500 : res.statusCode;
-  let message = err.message || 'Internal Server Error';
+  let statusCode = Number.isInteger(err.status) && err.status >= 400 && err.status < 600
+    ? err.status
+    : res.statusCode === 200 ? 500 : res.statusCode;
+  let message = statusCode < 500 || (err.exposeMessage && process.env.NODE_ENV !== 'production')
+    ? (err.message || 'Request failed')
+    : 'Internal Server Error';
 
   // Handle Prisma Errors
   if (err.name === 'PrismaClientKnownRequestError') {
@@ -28,6 +32,7 @@ export const errorHandler = (err, req, res, next) => {
   res.status(statusCode).json({
     success: false,
     message,
-    stack: process.env.NODE_ENV === 'production' ? null : err.stack,
+    ...(typeof err.publicCode === 'string' ? { code: err.publicCode } : {}),
+    ...(process.env.NODE_ENV !== 'production' ? { stack: err.stack } : {}),
   });
 };

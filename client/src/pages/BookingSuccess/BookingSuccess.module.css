@@ -187,34 +187,28 @@
   line-height: 1.5;
 }
 
-.qrBox {
-  flex: 0 0 auto;
-  width: 108px;
-  height: 108px;
-  border-radius: 14px;
-  background: #FFFFFF;
-  border: 1px solid #DDE7E0;
-  position: relative;
-  overflow: hidden;
-  box-shadow: inset 0 0 0 8px #FFFFFF;
+.passCode {
+  min-width: 108px;
+  min-height: 64px;
+  display: grid;
+  place-items: center;
+  padding: 0.65rem 0.8rem;
+  border: 1px dashed #A8CDB2;
+  border-radius: 12px;
+  background: #fff;
+  color: #12372A;
+  font-family: var(--font-athletic);
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
 }
 
-.qrBox span,
-.qrBox i {
-  position: absolute;
-  display: block;
-  background: var(--heading-color);
+.shareNotice {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
 }
-
-.qrBox span:nth-child(1) { width: 26px; height: 26px; left: 12px; top: 12px; }
-.qrBox span:nth-child(2) { width: 26px; height: 26px; right: 12px; top: 12px; }
-.qrBox span:nth-child(3) { width: 26px; height: 26px; left: 12px; bottom: 12px; }
-.qrBox span:nth-child(4) { width: 30px; height: 30px; left: 39px; top: 39px; background: #EAF7EF; border: 8px solid var(--primary-green); border-radius: 8px; }
-.qrBox i:nth-of-type(1) { width: 8px; height: 8px; left: 50px; top: 18px; }
-.qrBox i:nth-of-type(2) { width: 12px; height: 8px; right: 30px; top: 56px; }
-.qrBox i:nth-of-type(3) { width: 8px; height: 18px; left: 58px; bottom: 18px; }
-.qrBox i:nth-of-type(4) { width: 18px; height: 8px; right: 16px; bottom: 24px; }
-.qrBox i:nth-of-type(5) { width: 8px; height: 8px; right: 44px; bottom: 44px; background: var(--primary-green); }
 
 .actions {
   width: 100%;

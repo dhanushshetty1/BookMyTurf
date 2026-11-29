@@ -1,5 +1,6 @@
 import { Calendar, CheckCircle2, Clock3, IndianRupee, MapPin, Share2, Trophy, Users } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import styles from './BookingSuccess.module.css';
 import { formatDate } from '../../utils/formatDate';
 
@@ -20,23 +21,29 @@ const BookingSuccess = () => {
   const navigate = useNavigate();
   const { state } = useLocation();
   const details = (state || {}) as BookingSuccessState;
+  const [shareNotice, setShareNotice] = useState('');
   const bookingCode = details.booking?.bookingCode || (details.booking?.id ? String(details.booking.id).slice(-8).toUpperCase() : 'BOOKED');
 
   const handleShare = async () => {
-    const text = `Booking confirmed at ${details.turfName || 'BookMyTurf'}${details.timeRange ? ` for ${details.timeRange}` : ''}.`;
+    const text = `Booking confirmed at ${details.turfName || 'TurfArena'}${details.timeRange ? ` for ${details.timeRange}` : ''}.`;
 
-    if (navigator.share) {
-      await navigator.share({
-        title: 'BookMyTurf booking confirmed',
-        text,
-        url: window.location.origin + '/dashboard',
-      });
-      return;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: 'TurfArena booking confirmed',
+          text,
+          url: window.location.origin + '/dashboard',
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      setShareNotice('Booking details copied to clipboard.');
+    } catch (error: any) {
+      if (error?.name !== 'AbortError') setShareNotice('Could not share booking details. Please try again.');
     }
-
-    await navigator.clipboard.writeText(text);
-    alert('Booking details copied.');
   };
+
+  if (!details.booking?.id && !details.booking?.bookingCode) return <Navigate to="/dashboard" replace />;
 
   return (
     <main className={styles.page} data-theme="light">
@@ -95,19 +102,17 @@ const BookingSuccess = () => {
             <div className={styles.detailItem}>
               <IndianRupee size={18} />
               <span>Amount Paid</span>
-              <strong>{details.amount ? `Rs ${details.amount.toLocaleString()}` : 'Paid online'}</strong>
+              <strong>{details.amount != null ? `Rs ${details.amount.toLocaleString('en-IN')}` : 'Paid online'}</strong>
             </div>
           </div>
         </div>
+        {shareNotice && <p className={styles.shareNotice} role="status">{shareNotice}</p>}
 
         <div className={styles.entryCard}>
-          <div className={styles.qrBox} aria-hidden="true">
-            <span></span><span></span><span></span><span></span>
-            <i></i><i></i><i></i><i></i><i></i>
-          </div>
+          <div className={styles.passCode} aria-label={`Booking code ${bookingCode}`}>{bookingCode}</div>
           <div>
             <h2>Entry pass</h2>
-            <p>Show this confirmation from your phone when you arrive for the slot.</p>
+            <p>Show your booking code at the venue when you arrive.</p>
           </div>
         </div>
 

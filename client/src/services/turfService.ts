@@ -1,3 +1,4 @@
+import type { CourtSurface } from '../utils/courtSets';
 import api from './api';
 
 export const turfService = {
@@ -66,5 +67,45 @@ export const turfService = {
   toggleSlotStatus: async (slotId: string, status: string) => {
     const response = await api.patch(`/turfs/slots/${slotId}`, { status });
     return response.data;
+  },
+
+  // Court sets: many identical tennis / pickleball / badminton courts managed together.
+  createCourtSet: async (turfId: string, data: CourtSetInput & { courtCount: number }) => {
+    const response = await api.post(`/turfs/${turfId}/court-sets`, data);
+    return response.data;
+  },
+
+  updateCourtSet: async (setId: string, data: Partial<Omit<CourtSetInput, 'type'>>) => {
+    const response = await api.put(`/turfs/court-sets/${setId}`, data);
+    return response.data;
+  },
+
+  deleteCourtSet: async (setId: string) => {
+    const response = await api.delete(`/turfs/court-sets/${setId}`);
+    return response.data;
+  },
+
+  addCourtsToSet: async (setId: string, count: number) => {
+    const response = await api.post(`/turfs/court-sets/${setId}/courts`, { count });
+    return response.data;
+  },
+
+  bulkAddSetSlots: async (setId: string, payload: Record<string, unknown>) => {
+    const response = await api.post(`/turfs/court-sets/${setId}/slots/bulk`, payload);
+    return response.data;
+  },
+
+  setSetHoliday: async (setId: string, date: string, courtIds: string[] = []) => {
+    const response = await api.post(`/turfs/court-sets/${setId}/holiday`, { date, ...(courtIds.length ? { courtIds } : {}) });
+    return response.data;
   }
+};
+
+export type CourtSetInput = {
+  name: string;
+  type: 'TENNIS' | 'PICKLEBALL' | 'BADMINTON';
+  surface: CourtSurface | null;
+  isIndoor: boolean;
+  pricePerHour: number;
+  weekendPricePerHour: number | null;
 };

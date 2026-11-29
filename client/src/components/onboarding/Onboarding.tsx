@@ -47,33 +47,32 @@ const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
 
   return (
     <motion.section
-      className="bmt-onboarding-section"
+      className="turf-arena-onboarding-section"
       initial={{ opacity: 0, y: 28 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -24 }}
       transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
     >
-      <div className="bmt-onboarding-container">
-        <header className="bmt-onboarding-header">
-          <div className="bmt-header-logo">
-            <span className="bmt-header-icon">
-              <img src="/logo-icon.png" alt="Logo" style={{ width: '2rem', height: '2rem' }} />
+      <div className="turf-arena-onboarding-container">
+        <header className="turf-arena-onboarding-header">
+          <div className="turf-arena-header-logo">
+            <span className="turf-arena-header-icon">
+              <img src="/TurfArena-white.png" alt="TurfArena" className="turf-arena-onboarding-logo" />
             </span>
-            <span className="bmt-header-title">BookMyTurf</span>
           </div>
           <button
             type="button"
             onClick={onComplete}
-            className="bmt-skip-btn"
+            className="turf-arena-skip-btn"
           >
             Skip
           </button>
         </header>
 
-        <div className="bmt-onboarding-grid">
+        <div className="turf-arena-onboarding-grid">
           <div>
             <div style={{ maxWidth: '36rem' }}>
-              <p className="bmt-card-eyebrow">{card.eyebrow}</p>
+              <p className="turf-arena-card-eyebrow">{card.eyebrow}</p>
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeCard}
@@ -82,34 +81,34 @@ const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
                   exit={{ opacity: 0, x: -26 }}
                   transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  <h2 className="bmt-card-title">{card.title}</h2>
-                  <p className="bmt-card-body">{card.body}</p>
+                  <h2 className="turf-arena-card-title">{card.title}</h2>
+                  <p className="turf-arena-card-body">{card.body}</p>
                 </motion.div>
               </AnimatePresence>
             </div>
 
-            <div className="bmt-controls-container">
-              <div className="bmt-progress-container" style={{ width: '100%', maxWidth: '28rem', marginTop: '0' }}>
+            <div className="turf-arena-controls-container">
+              <div className="turf-arena-progress-container" style={{ width: '100%', maxWidth: '28rem', marginTop: '0' }}>
                 <motion.div
-                  className="bmt-progress-bar"
+                  className="turf-arena-progress-bar"
                   animate={{ width: progressWidth }}
                   transition={{ duration: 0.35, ease: "easeOut" }}
                 />
               </div>
 
-              <div className="bmt-action-btns">
+              <div className="turf-arena-action-btns">
                 <button
                   type="button"
                   onClick={handleBack}
                   disabled={activeCard === 0}
-                  className="bmt-btn-back"
+                  className="turf-arena-btn-back"
                 >
                   Back
                 </button>
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="bmt-btn-next"
+                  className="turf-arena-btn-next"
                 >
                   {isLast ? "Start booking" : "Continue"}
                 </button>
@@ -117,14 +116,14 @@ const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
             </div>
           </div>
 
-          <div className="bmt-visual-container">
+          <div className="turf-arena-visual-container">
             {onboardingCards.map((item, index) => {
               const offset = index - activeCard;
 
               return (
                 <motion.article
                   key={item.title}
-                  className="bmt-visual-card"
+                  className="turf-arena-visual-card"
                   animate={{
                     x: offset * 26,
                     y: Math.abs(offset) * 18,
@@ -134,23 +133,23 @@ const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
                   }}
                   transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  <div className="bmt-card-inner">
+                  <div className="turf-arena-card-inner">
                     <div>
-                      <div className="bmt-step-icon">
-                        <img src="/logo-icon.png" alt="" style={{ width: '2.5rem', height: '2.5rem' }} />
+                      <div className="turf-arena-step-icon">
+                        <span aria-hidden="true">TA</span>
                       </div>
-                      <p className="bmt-step-label">Step {index + 1}</p>
-                      <h3 className="bmt-step-title">{item.title}</h3>
+                      <p className="turf-arena-step-label">Step {index + 1}</p>
+                      <h3 className="turf-arena-step-title">{item.title}</h3>
                     </div>
 
-                    <div className="bmt-slot-preview">
-                      <div className="bmt-slot-header">
+                    <div className="turf-arena-slot-preview">
+                      <div className="turf-arena-slot-header">
                         <span>Turf slots</span>
-                        <span className="bmt-live-indicator">Live</span>
+                        <span className="turf-arena-live-indicator">Live</span>
                       </div>
-                      <div className="bmt-slot-grid">
+                      <div className="turf-arena-slot-grid">
                         {["6 PM", "7 PM", "8 PM"].map((slot) => (
-                          <span key={slot} className="bmt-slot-item">
+                          <span key={slot} className="turf-arena-slot-item">
                             {slot}
                           </span>
                         ))}

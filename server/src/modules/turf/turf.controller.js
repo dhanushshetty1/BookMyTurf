@@ -3,7 +3,10 @@ import { parseArrayField, extractImages } from '../../core/utils/helpers.js';
 
 export const getTurfs = async (req, res, next) => {
   try {
-    const turfs = await turfService.getAllTurfs();
+    const { search, sport, limit, offset } = req.query;
+    const { turfs, total } = await turfService.getAllTurfs({ search, sport, limit, offset });
+    // Still a plain list, so existing apps keep working; paging callers read the total here.
+    if (total !== null) res.setHeader('X-Total-Count', String(total));
     res.json(turfs);
   } catch (error) {
     next(error);
@@ -14,6 +17,15 @@ export const getTurfById = async (req, res, next) => {
   try {
     const turf = await turfService.getTurfDetails(req.params.id);
     res.json(turf);
+  } catch (error) {
+    if (error.status) res.status(error.status);
+    next(error);
+  }
+};
+
+export const getTurfAvailability = async (req, res, next) => {
+  try {
+    res.json(await turfService.getTurfDayAvailability(req.params.id, req.query.date));
   } catch (error) {
     if (error.status) res.status(error.status);
     next(error);
@@ -39,8 +51,8 @@ export const createTurf = async (req, res, next) => {
       coverIdentifier: req.body.coverIdentifier
     });
 
-    const latitude = req.body.latitude ? parseFloat(req.body.latitude) : null;
-    const longitude = req.body.longitude ? parseFloat(req.body.longitude) : null;
+    const latitude = req.body.latitude !== undefined ? Number(req.body.latitude) : null;
+    const longitude = req.body.longitude !== undefined ? Number(req.body.longitude) : null;
 
     const turfData = { 
       name: req.body.name,
@@ -80,13 +92,21 @@ export const updateTurf = async (req, res, next) => {
     if (updateData.latitude) updateData.latitude = parseFloat(updateData.latitude);
     if (updateData.longitude) updateData.longitude = parseFloat(updateData.longitude);
     
-    updateData.images = extractImages({
-      reqFiles: req.files,
-      existingImages: req.body.existingImages,
-      coverIdentifier: req.body.coverIdentifier
-    });
+    const hasImageUpdate = (req.files && req.files.length > 0)
+      || req.body.existingImages !== undefined
+      || req.body.imageUrls !== undefined
+      || req.body.coverIdentifier !== undefined;
+    if (hasImageUpdate) {
+      updateData.images = extractImages({
+        reqFiles: req.files,
+        existingImages: req.body.existingImages,
+        imageUrls: req.body.imageUrls,
+        coverIdentifier: req.body.coverIdentifier
+      });
+    }
 
     delete updateData.existingImages;
+    delete updateData.imageUrls;
     delete updateData.coverIdentifier;
 
     const turf = await turfService.updateOwnedTurf(turfId, ownerId, updateData);
@@ -130,39 +150,21 @@ export const addCourt = async (req, res, next) => {
 export const updateCourt = async (req, res, next) => {
   try {
     const { courtId } = req.params;
-    
-    let updateData = { ...req.body };
-    
-    // Parse numeric fields
-    if (updateData.pricePerHour) updateData.pricePerHour = parseFloat(updateData.pricePerHour);
-    if (updateData.weekendPricePerHour) updateData.weekendPricePerHour = parseFloat(updateData.weekendPricePerHour);
-    if (updateData.halfCourtPricePerHour) updateData.halfCourtPricePerHour = parseFloat(updateData.halfCourtPricePerHour);
-    if (updateData.halfCourtWeekendPricePerHour) updateData.halfCourtWeekendPricePerHour = parseFloat(updateData.halfCourtWeekendPricePerHour);
-    if (updateData.allowHalfCourtBooking !== undefined) {
-      updateData.allowHalfCourtBooking = updateData.allowHalfCourtBooking === true || updateData.allowHalfCourtBooking === 'true';
-      if (!updateData.allowHalfCourtBooking) {
-        updateData.halfCourtPricePerHour = null;
-        updateData.halfCourtWeekendPricePerHour = null;
-      }
-    }
-    
-    // Handle images safely: only update if new images are uploaded OR existingImages is explicitly provided
-    if ((req.files && req.files.length > 0) || req.body.existingImages !== undefined) {
-      updateData.images = extractImages({
-        reqFiles: req.files,
-        existingImages: req.body.existingImages
-      });
-    } else {
-      // Remove images from updateData so Prisma doesn't overwrite with empty array
-      delete updateData.images;
+
+    const { existingImages, ...updateData } = req.body;
+    if (updateData.allowHalfCourtBooking === false) {
+      updateData.halfCourtPricePerHour = null;
+      updateData.halfCourtWeekendPricePerHour = null;
     }
 
-    // Always remove temporary fields that are not in the DB schema
-    delete updateData.existingImages;
+    if ((req.files && req.files.length > 0) || existingImages !== undefined) {
+      updateData.images = extractImages({ reqFiles: req.files, existingImages });
+    }
 
     const court = await turfService.updateCourt(courtId, updateData, req.user.id);
     res.json(court);
   } catch (error) {
+    if (error.status) res.status(error.status);
     next(error);
   }
 };
@@ -232,3 +234,23 @@ export const bulkBlock = async (req, res, next) => {
     next(error);
   }
 };
+
+/* ---------- Court sets ---------- */
+
+/** Wraps a court-set handler: run it, send its result with `status`, pass errors on. */
+const courtSetHandler = (status, run) => async (req, res, next) => {
+  try {
+    const result = await run(req);
+    res.status(status).json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const createCourtSet = courtSetHandler(201, (req) => turfService.createCourtSet(req.params.id, req.body, req.user.id));
+export const updateCourtSet = courtSetHandler(200, (req) => turfService.updateCourtSet(req.params.setId, req.body, req.user.id));
+export const addCourtsToSet = courtSetHandler(201, (req) => turfService.addCourtsToSet(req.params.setId, req.body.count, req.user.id));
+export const deleteCourtSet = courtSetHandler(200, (req) => turfService.deleteCourtSet(req.params.setId, req.user.id));
+export const generateCourtSetSlots = courtSetHandler(201, (req) => turfService.generateCourtSetSlots(req.params.setId, req.body, req.user.id));
+export const setCourtSetHoliday = courtSetHandler(200, (req) => turfService.blockCourtSetDate(req.params.setId, req.body, req.user.id));
+export const blockCourtSetTimeRange = courtSetHandler(200, (req) => turfService.blockCourtSetTimeRange(req.params.setId, req.body, req.user.id));

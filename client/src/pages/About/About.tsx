@@ -21,7 +21,7 @@ const trustPoints = [
   { icon: BadgeCheck, label: 'Verified venues', text: 'Grounds and courts presented with the details players need before they book.' },
   { icon: Clock3, label: 'Fast slot selection', text: 'A simpler flow for finding available courts and confirming game time.' },
   { icon: ShieldCheck, label: 'Clear booking records', text: 'Players can review booking details from their account dashboard.' },
-  { icon: Building2, label: 'Owner tools', text: 'Turf owners can manage courts, slots, offline bookings, and venue details.' },
+  { icon: Building2, label: 'Owner tools', text: 'Turf owners can manage courts, slots, walk-in bookings, and venue details.' },
 ];
 
 const steps = [
@@ -41,7 +41,7 @@ const faqs = [
   },
   {
     question: 'Are the turf details verified?',
-    answer: 'BookMyTurf is designed around owner-managed venue details, courts, pricing, and availability so players can make a confident choice.',
+    answer: 'TurfArena is designed around owner-managed venue details, courts, pricing, and availability so players can make a confident choice.',
   },
   {
     question: 'Can I book half court or shared court slots?',
@@ -68,10 +68,10 @@ const About: React.FC = () => {
     <main className={styles.container}>
       <section className={styles.hero}>
         <div className={styles.heroCopy}>
-          <p className={styles.eyebrow}>About BookMyTurf</p>
+          <p className={styles.eyebrow}>About TurfArena</p>
           <h1>Book better games, faster.</h1>
           <p className={styles.heroText}>
-            BookMyTurf helps players find sports venues, compare courts, choose slots, and keep bookings organized in one clean flow.
+            TurfArena helps players find sports venues, compare courts, choose slots, and keep bookings organized in one clean flow.
           </p>
           <div className={styles.heroActions}>
             <Link to="/turfs" className={styles.primaryCta}>
@@ -83,7 +83,7 @@ const About: React.FC = () => {
           </div>
         </div>
 
-        <div className={styles.heroPanel} aria-label="BookMyTurf highlights">
+        <div className={styles.heroPanel} aria-label="TurfArena highlights">
           <div className={styles.pitchHeader}>
             <span><MapPin size={17} /> Nearby venues</span>
             <strong>Today</strong>
@@ -108,11 +108,11 @@ const About: React.FC = () => {
           <h2>A simpler bridge between players and sports venues.</h2>
         </div>
         <p className={styles.aboutText}>
-          Planning a game should not mean calling multiple venues, guessing availability, or losing booking details in chat. BookMyTurf gives players a clear way to discover turfs, and gives venue owners a focused dashboard for managing courts, slots, and bookings.
+          Planning a game should not mean calling multiple venues, guessing availability, or losing booking details in chat. TurfArena gives players a clear way to discover turfs, and gives venue owners a focused dashboard for managing courts, slots, and bookings.
         </p>
       </section>
 
-      <section className={styles.trustGrid} aria-label="Why choose BookMyTurf">
+      <section className={styles.trustGrid} aria-label="Why choose TurfArena">
         {trustPoints.map((item) => {
           const Icon = item.icon;
           return (
@@ -150,7 +150,7 @@ const About: React.FC = () => {
           <p className={styles.eyebrow}>For turf owners</p>
           <h2>Manage your venue without juggling calls and notes.</h2>
           <p>
-            Add turfs, configure courts, manage slots, record offline bookings, and keep your venue operations easier to track.
+            Add turfs, configure courts, manage slots, record walk-in bookings, and keep your venue operations easier to track.
           </p>
         </div>
         <Link to="/register" className={styles.ownerCta}>

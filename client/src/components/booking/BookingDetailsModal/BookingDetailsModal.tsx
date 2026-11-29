@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { 
   Calendar, CheckCircle2, Clock3, IndianRupee, MapPin, 
   Share2, Trophy, Users, X, ExternalLink
@@ -11,6 +11,15 @@ interface BookingDetailsModalProps {
   onClose: () => void;
   bookingData: {
     booking?: any;
+    bookings?: Array<{
+      booking?: any;
+      courtName?: string;
+      courtType?: string;
+      date?: string;
+      timeRange?: string;
+      amount?: number;
+      bookingType?: 'FULL' | 'HALF';
+    }>;
     turfName?: string;
     courtName?: string;
     courtType?: string;
@@ -20,35 +29,93 @@ interface BookingDetailsModalProps {
     timeRange?: string;
     amount?: number;
     bookingType?: 'FULL' | 'HALF';
+    testPayment?: boolean;
   } | null;
 }
 
 const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClose, bookingData }) => {
+  const modalRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const [shareNotice, setShareNotice] = useState('');
+  const handleClose = useCallback(() => {
+    setShareNotice('');
+    onClose();
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.body.style.overflow = 'hidden';
+    closeButtonRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        handleClose();
+        return;
+      }
+      if (event.key === 'Tab' && modalRef.current) {
+        const focusable = Array.from(modalRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        ));
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+      previousFocus?.focus();
+    };
+  }, [isOpen, handleClose]);
+
   if (!isOpen || !bookingData) return null;
 
   const details = bookingData;
-  const bookingCode = details.booking?.bookingCode || (details.booking?.id ? String(details.booking.id).slice(-8).toUpperCase() : 'BOOKED');
+  const bookings = details.bookings || [];
+  const isMultiBooking = bookings.length > 1;
+  const primaryBooking = bookings[0]?.booking || details.booking;
+  const primaryDetails = bookings[0] || details;
+  // A multi-slot booking shares one entry pass; older bookings may still carry one code per slot.
+  const passCodes = isMultiBooking
+    ? [...new Set(bookings.map((item) => item.booking?.bookingCode || 'BOOKED'))]
+    : [primaryBooking?.bookingCode || (primaryBooking?.id ? String(primaryBooking.id).slice(-8).toUpperCase() : 'BOOKED')];
+  const sharedPass = passCodes.length === 1;
+  const bookingCode = sharedPass ? passCodes[0] : `${bookings.length} bookings`;
+  const bookingStatus = primaryBooking?.bookingStatus || 'CONFIRMED';
+  const isCancelled = bookingStatus === 'CANCELLED';
+  const isConfirmed = bookingStatus === 'CONFIRMED';
 
   const handleShare = async () => {
-    const text = `Booking confirmed at ${details.turfName || 'BookMyTurf'}${details.timeRange ? ` for ${details.timeRange}` : ''}.`;
+    const text = `Booking confirmed at ${details.turfName || 'TurfArena'}${details.timeRange ? ` for ${details.timeRange}` : ''}.`;
 
-    if (navigator.share) {
-      await navigator.share({
-        title: 'BookMyTurf booking confirmed',
-        text,
-        url: window.location.origin + '/dashboard',
-      });
-      return;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: 'TurfArena booking confirmed',
+          text,
+          url: window.location.origin + '/dashboard',
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      setShareNotice('Booking details copied to clipboard.');
+    } catch (error: any) {
+      if (error?.name !== 'AbortError') setShareNotice('Could not share booking details. Please try again.');
     }
-
-    await navigator.clipboard.writeText(text);
-    alert('Booking details copied.');
   };
 
   return (
-    <div className={styles.modalOverlay} onClick={onClose}>
-      <div className={styles.modalContent} onClick={e => e.stopPropagation()}>
-        <button className={styles.closeBtn} onClick={onClose}>
+    <div className={styles.modalOverlay} role="presentation" onClick={handleClose}>
+      <div ref={modalRef} className={styles.modalContent} role="dialog" aria-modal="true" aria-labelledby="booking-details-title" onClick={e => e.stopPropagation()}>
+        <button ref={closeButtonRef} type="button" className={styles.closeBtn} aria-label="Close booking details" onClick={handleClose}>
           <X size={20} />
         </button>
 
@@ -61,7 +128,7 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClo
           </div>
 
           <p className={styles.eyebrow}>Booking Details</p>
-          <h2 className={styles.title}>Slot secured!</h2>
+          <h2 id="booking-details-title" className={styles.title}>{isCancelled ? 'Booking cancelled' : isConfirmed ? 'Booking details' : 'Payment pending'}</h2>
           
           <div className={styles.ticket}>
             <div className={styles.ticketHeader}>
@@ -69,9 +136,9 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClo
                 <span className={styles.ticketLabel}>Booking Code</span>
                 <strong>{bookingCode}</strong>
               </div>
-              <span className={styles.statusPill}>
-                <CheckCircle2 size={14} />
-                Confirmed
+              <span className={`${styles.statusPill} ${isCancelled ? styles.cancelledStatus : bookingStatus === 'PENDING' ? styles.pendingStatus : ''}`}>
+                {!isCancelled && <CheckCircle2 size={14} />}
+                {bookingStatus.replaceAll('_', ' ')}
               </span>
             </div>
 
@@ -83,27 +150,40 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClo
                   <strong>{details.turfName || 'Your turf'}</strong>
                 </div>
               </div>
-              <div className={styles.detailItem}>
+              {!isMultiBooking && <div className={styles.detailItem}>
                 <Users size={16} />
                 <div className={styles.detailText}>
                   <span>Court</span>
-                  <strong>{details.courtName || details.courtType || 'Selected court'}{details.bookingType === 'HALF' ? ' - Half court' : ''}</strong>
+                  <strong>{primaryDetails.courtName || primaryDetails.courtType || details.courtName || details.courtType || 'Selected court'}{(primaryDetails.bookingType || details.bookingType) === 'HALF' ? ' - Half court' : ''}</strong>
                 </div>
-              </div>
-              <div className={styles.detailItem}>
+              </div>}
+              {!isMultiBooking && <div className={styles.detailItem}>
                 <Calendar size={16} />
                 <div className={styles.detailText}>
                   <span>Date</span>
-                  <strong>{formatDate(details.date) || 'Confirmed date'}</strong>
+                  <strong>{formatDate(primaryDetails.date) || 'Confirmed date'}</strong>
                 </div>
-              </div>
-              <div className={styles.detailItem}>
+              </div>}
+              {isMultiBooking && <div className={styles.multiBookingList}>
+                <strong>{bookings.length} selected times</strong>
+                {bookings.map((item, index) => (
+                  <div className={styles.multiBookingItem} key={item.booking?.id || index}>
+                    <span>
+                      <b>{item.courtName || item.courtType || 'Court'}{item.bookingType === 'HALF' ? ' · Half court' : ''}</b>
+                      <small>{formatDate(item.date) || 'Date'} · {item.timeRange || 'Time'}</small>
+                      {!sharedPass && item.booking?.bookingCode && <small>Code: {item.booking.bookingCode}</small>}
+                    </span>
+                    <b>Rs {Number(item.amount || 0).toLocaleString('en-IN')}</b>
+                  </div>
+                ))}
+              </div>}
+              {!isMultiBooking && <div className={styles.detailItem}>
                 <Clock3 size={16} />
                 <div className={styles.detailText}>
                   <span>Time</span>
-                  <strong>{details.timeRange || 'Selected slot'}</strong>
+                  <strong>{primaryDetails.timeRange || details.timeRange || 'Selected slot'}</strong>
                 </div>
-              </div>
+              </div>}
               <div className={styles.detailItem}>
                 <MapPin size={16} />
                 <div className={styles.detailText}>
@@ -115,22 +195,28 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClo
                 <IndianRupee size={16} />
                 <div className={styles.detailText}>
                   <span>Amount</span>
-                  <strong>{details.amount ? `Rs ${details.amount.toLocaleString()}` : 'Paid online'}</strong>
+                  <strong>{details.amount != null ? `Rs ${Number(details.amount).toLocaleString('en-IN')}` : 'Paid online'}</strong>
                 </div>
               </div>
+              {details.testPayment && (
+                <p className={styles.testPaymentNotice}>
+                  Test mode: this booking was confirmed without collecting payment.
+                </p>
+              )}
             </div>
           </div>
 
-          <div className={styles.entryCard}>
-            <div className={styles.qrBox} aria-hidden="true">
-              <span></span><span></span><span></span><span></span>
-              <i></i><i></i><i></i><i></i><i></i>
-            </div>
+          {isConfirmed && <div className={styles.entryCard}>
+            {!sharedPass ? <div className={styles.passCodeList}>
+              {passCodes.map((code) => <span key={code}>{code}</span>)}
+            </div> : <div className={styles.passCode} aria-label={`Booking code ${bookingCode}`}>{bookingCode}</div>}
             <div>
-              <h3>Entry pass</h3>
-              <p>Show this code at the venue when you arrive.</p>
+              <h3>{sharedPass ? 'Entry pass' : 'Entry passes'}</h3>
+              <p>{sharedPass
+                ? `Show this code at the venue when you arrive${isMultiBooking ? `. It covers all ${bookings.length} slots` : ''}.`
+                : 'Show each booking code at the venue when you arrive.'}</p>
             </div>
-          </div>
+          </div>}
 
           <div className={styles.actions}>
             {details.mapsUrl && (
@@ -144,6 +230,7 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClo
               Invite Teammates
             </button>
           </div>
+          {shareNotice && <p className={styles.shareNotice} role="status">{shareNotice}</p>}
         </section>
       </div>
     </div>

@@ -1,0 +1,348 @@
+/* Owner profile. Uses the owner dashboard's --pro-* theme variables. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  font-family: var(--font-pro);
+  color: var(--pro-text-main);
+}
+
+.eyebrow {
+  margin: 0 0 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pro-emerald);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 2.2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--pro-text-main);
+}
+
+.muted { margin: 0; color: var(--pro-text-secondary); }
+
+/* Identity */
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  padding: 1.25rem;
+  border-radius: 16px;
+  background: var(--pro-card);
+  border: 1px solid var(--pro-border);
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--pro-emerald);
+  color: #fff;
+  font-family: var(--font-heading);
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.identityText {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.identityText h2 {
+  margin: 0 0 0.2rem;
+  font-family: var(--font-heading);
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--pro-text-main);
+}
+
+.identityText p {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--pro-text-secondary);
+}
+
+.since {
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pro-emerald);
+}
+
+.glance {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.glance div {
+  min-width: 110px;
+  padding: 0.7rem 0.9rem;
+  border-radius: 12px;
+  background: var(--pro-bg);
+}
+
+.glance dt {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--pro-text-secondary);
+}
+
+.glance dd {
+  margin: 0.15rem 0 0;
+  font-family: var(--font-heading);
+  font-size: 1.3rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cards */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1.25rem;
+  border-radius: 16px;
+  background: var(--pro-card);
+  border: 1px solid var(--pro-border);
+}
+
+.cardHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--pro-text-main);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.field span {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--pro-text-secondary);
+}
+
+.field input {
+  height: 42px;
+  padding: 0 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--pro-border);
+  background: var(--pro-card);
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--pro-text-main);
+  outline: none;
+}
+
+.field input:focus {
+  border-color: var(--pro-emerald);
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+}
+
+.field .readOnly {
+  background: var(--pro-bg);
+  color: var(--pro-text-secondary);
+}
+
+.field small {
+  font-size: 0.78rem;
+  color: var(--pro-text-secondary);
+}
+
+.ok,
+.error {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.ok { color: #15803D; background: rgba(16, 185, 129, 0.1); }
+.error { color: #B91C1C; background: rgba(239, 68, 68, 0.08); }
+
+.primaryBtn,
+.secondaryBtn,
+.linkBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primaryBtn,
+.secondaryBtn {
+  height: 42px;
+  padding: 0 1.1rem;
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+
+.primaryBtn {
+  border: none;
+  background: var(--pro-emerald);
+  color: #fff;
+}
+
+.primaryBtn:disabled { opacity: 0.5; cursor: default; }
+
+.secondaryBtn {
+  border: 1px solid var(--pro-border);
+  background: var(--pro-card);
+  color: var(--pro-text-main);
+}
+
+.secondaryBtn:hover { border-color: var(--pro-emerald); }
+
+.linkBtn {
+  padding: 0.2rem;
+  border: none;
+  background: none;
+  font-size: 0.82rem;
+  color: var(--pro-emerald);
+}
+
+.primaryBtn:focus-visible,
+.secondaryBtn:focus-visible,
+.linkBtn:focus-visible {
+  outline: 2px solid var(--pro-emerald);
+  outline-offset: 2px;
+}
+
+.card > .primaryBtn,
+.card > .secondaryBtn { align-self: flex-start; }
+
+/* Venue */
+.status {
+  padding: 0.2rem 0.55rem;
+  border-radius: 99px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.statusOn { color: #15803D; background: rgba(16, 185, 129, 0.12); }
+.statusOff { color: #B45309; background: rgba(245, 158, 11, 0.14); }
+
+.venueName {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.venueLines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  color: var(--pro-text-secondary);
+}
+
+.venueLines li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.linkBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.75rem;
+  border-radius: 10px;
+  background: var(--pro-bg);
+}
+
+.linkBox span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--pro-text-secondary);
+}
+
+.linkBox code {
+  font-size: 0.85rem;
+  word-break: break-all;
+  color: var(--pro-text-main);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.note {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--pro-text-secondary);
+}
+
+.note svg { flex: 0 0 auto; margin-top: 0.1rem; }
+
+@media (max-width: 1000px) {
+  .columns { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .glance { width: 100%; }
+  .glance div { flex: 1; min-width: 0; }
+  .title { font-size: 1.8rem; }
+}

@@ -1,14 +1,17 @@
 import api from './api';
 
+/** A specific court and slot, or "any court" of a court set at a start time (the server picks a free one). */
+export type BookingOrderItem =
+  | { courtId: string; slotId: string; bookingType: 'FULL' | 'HALF' }
+  | { courtSetId: string; startTimeUTC: string };
+
 export type CreatePaymentOrderPayload = {
   turfId: string;
-  courtId: string;
-  slotId: string;
-  bookingType?: 'FULL' | 'HALF';
+  items: BookingOrderItem[];
 };
 
 export type VerifyPaymentPayload = {
-  bookingId: string;
+  bookingGroupId: string;
   razorpay_order_id: string;
   razorpay_payment_id: string;
   razorpay_signature: string;
@@ -25,8 +28,8 @@ export const paymentService = {
     return response.data;
   },
 
-  cancelPayment: async (bookingId: string, reason?: string) => {
-    const response = await api.post('/payments/cancel', { bookingId, reason });
+  cancelPayment: async (bookingGroupId: string, reason?: string) => {
+    const response = await api.post('/payments/cancel', { bookingGroupId, reason });
     return response.data;
   },
 };

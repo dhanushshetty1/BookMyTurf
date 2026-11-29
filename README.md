@@ -1,17 +1,25 @@
-# BookMyTurf - End-to-End Project Notes
+# TurfArena - End-to-End Project Notes
 
-BookMyTurf is a full-stack sports turf booking application. It lets players discover available turfs, compare courts, select slots, pay online through Razorpay, and manage their bookings. It also gives turf owners a dashboard to register a facility, manage courts, generate time slots, block holidays, review bookings, and create offline bookings.
+## Platform administrator setup
+
+Public sign-up creates player (`USER`) accounts only. New player accounts must verify their email with a six-digit, single-use code before login. Prospective owners can submit an application at `/owner/apply`; a super administrator reviews it in `/admin` → **Owner requests** and sends a single-use owner registration link. The invitation expires after 48 hours. Configure `RESEND_API_KEY`, a verified `RESEND_FROM_EMAIL`, `EMAIL_OTP_SECRET`, and `CLIENT_URL` in backend secrets. Apply all migrations before enabling signup or notifications. Phone numbers are collected for contact, but are not verified by SMS. Existing active player accounts can be converted to owners through the approved invitation; other existing roles are not converted.
+
+To provision the first super administrator, first deploy the database migrations, set `BOOTSTRAP_SUPER_ADMIN_EMAIL` and a unique `BOOTSTRAP_SUPER_ADMIN_PASSWORD` (12+ characters) as server secrets, then from `server/` run `npm run admin:bootstrap`. The command creates the account if it does not exist or promotes the matching account, then refuses to run after a super administrator exists. Remove the bootstrap password from the runtime environment after provisioning. Sign in to start a session with the new role.
+
+`SUPER_ADMIN` can review platform accounts, turfs, bookings, payments and refunds, create staff administrator accounts, and deactivate or reactivate owner/admin accounts. `ADMIN` can review the dashboard and cancel bookings through the existing capacity and refund workflow. The dashboard server-paginates searchable records. Deactivation blocks login and authenticated API requests immediately. Account data excludes password hashes and payment signatures.
+
+TurfArena is a full-stack sports turf booking application. It lets players discover available turfs, compare courts, select slots, pay online through Razorpay, and manage their bookings. It also gives turf owners a dashboard to register a facility, manage courts, generate time slots, block holidays, review bookings, and create offline bookings.
 
 This document is written as both a project README and interview/resume preparation notes.
 
 ## 1. Project Summary
 
-BookMyTurf solves the problem of manual turf discovery and slot reservation. Instead of calling a venue to check availability, a player can see courts, prices, available slots, and complete payment online. Owners can manage the operational side of the turf from one place.
+TurfArena solves the problem of manual turf discovery and slot reservation. Instead of calling a venue to check availability, a player can see courts, prices, available slots, and complete payment online. Owners can manage the operational side of the turf from one place.
 
 Core features:
 
 - Player registration and login.
-- Owner registration and login.
+- Super-admin reviewed owner applications and one-time email registration links.
 - Role-based routing for players and turf owners.
 - Turf listing with images, location, facilities, and sports.
 - Court-level pricing with weekday/weekend rates.
@@ -28,7 +36,7 @@ Core features:
 
 Suggested resume one-liner:
 
-> Built BookMyTurf, a full-stack turf booking platform using React, TypeScript, Express, Prisma, PostgreSQL, JWT authentication, and Razorpay payments, supporting role-based player/owner workflows, slot management, half-court booking, and offline booking operations.
+> Built TurfArena, a full-stack turf booking platform using React, TypeScript, Express, Prisma, PostgreSQL, JWT authentication, and Razorpay payments, supporting role-based player/owner workflows, slot management, half-court booking, and offline booking operations.
 
 ## 2. Tech Stack
 
@@ -123,6 +131,16 @@ BookMyTurf/
       styles/
       utils/
 
+  mobile/
+    package.json
+    app.json
+    src/
+      app/          Expo Router screens
+      components/
+      services/
+      store/
+      utils/
+
   server/
     package.json
     src/
@@ -141,6 +159,7 @@ Important root files:
 - `docker-compose.yml`: starts local PostgreSQL on host port `5433`.
 - `AWS_DEPLOYMENT_GUIDE.md`: detailed production deployment plan.
 - `client/`: complete React frontend.
+- `mobile/`: React Native (Expo) app for iOS and Android with the same features as `client/`. See `mobile/README.md` to run it in Expo Go.
 - `server/`: complete Express backend.
 - `server/prisma/schema.prisma`: database schema and relationships.
 - `server/uploads/`: uploaded turf/court images stored locally during development.
@@ -224,7 +243,7 @@ The Redux store is configured in `client/src/store/index.ts`.
 It has three initial phases:
 
 - `splash`: shows a loading screen.
-- `onboarding`: shown once unless localStorage contains `bookmyturf:onboarding-complete`.
+- `onboarding`: shown once unless localStorage contains `turfarena:onboarding-complete`. Existing users with the former `bookmyturf:onboarding-complete` key keep their completed state.
 - `app`: renders the main router.
 
 Routes:
@@ -323,7 +342,7 @@ Important behavior:
 
 - Fetches all turfs.
 - Builds `courtRows` by flattening each turf's courts.
-- Filters by sport: All, Cricket, Football, Tennis, Pickleball.
+- Filters by sport: All, Cricket, Football, Tennis, Pickleball, Badminton.
 - Displays court price, location, and available slots.
 - The Book button navigates to `/turfs/:id?courtId=<courtId>`.
 
@@ -422,6 +441,7 @@ Important behavior:
 - Redirects unauthenticated users to login.
 - Redirects owners to `/owner`.
 - Fetches bookings from `/api/bookings/mybookings`.
+- Cancel and reschedule use `POST /api/bookings/:id/cancel`, which cancels the player's own booking (all its slots) with a full refund until the game starts (or `PLAYER_CANCEL_CUTOFF_MINUTES` before it).
 - Displays booking date, time, court type, full/half booking, and status.
 
 ### 6.7 Booking Success Page
@@ -807,6 +827,7 @@ Court types:
 - `CRICKET`
 - `FOOTBALL`
 - `PICKLEBALL`
+- `BADMINTON`
 
 Important concept:
 
@@ -916,6 +937,9 @@ Endpoints:
 POST /api/auth/register
 POST /api/auth/login
 GET  /api/auth/profile
+PATCH /api/auth/profile
+POST /api/auth/change-password
+DELETE /api/auth/account
 ```
 
 Register flow:
@@ -969,7 +993,16 @@ POST   /api/turfs/courts/:id/slots/bulk
 PATCH  /api/turfs/slots/:slotId
 POST   /api/turfs/courts/:id/holiday
 POST   /api/turfs/courts/:id/slots/bulk-block
+POST   /api/turfs/:id/court-sets
+PUT    /api/turfs/court-sets/:setId
+DELETE /api/turfs/court-sets/:setId
+POST   /api/turfs/court-sets/:setId/courts
+POST   /api/turfs/court-sets/:setId/slots/bulk
+POST   /api/turfs/court-sets/:setId/holiday
+POST   /api/turfs/court-sets/:setId/slots/bulk-block
 ```
+
+**Court sets (tennis / pickleball / badminton).** A venue with many identical courts creates them as one *court set*: N courts named Court 1…N, priced together (pricing and sport are edited on the set; each court keeps its own name and on/off status). Slots, holidays and time blocks can be applied to every court of the set or to chosen courts (`courtIds`). Each court is still a normal `Court` with its own slots, so bookings, capacity and refunds work per court. Players book by time: an order item `{ courtSetId, startTimeUTC }` means "any free court", and the server picks one inside the same locked transaction that prevents double booking (keeping a player on the same court for back-to-back hours when it can). Specific courts can still be booked with `{ courtId, slotId }`.
 
 Key business rules:
 
@@ -1007,6 +1040,7 @@ Endpoints:
 ```text
 POST  /api/bookings
 GET   /api/bookings/mybookings
+POST  /api/bookings/:id/cancel
 GET   /api/bookings/owner
 PATCH /api/bookings/:id/status
 POST  /api/bookings/offline
@@ -1233,6 +1267,9 @@ Offline booking is useful for:
 | POST | `/api/auth/register` | No | Create user/owner account |
 | POST | `/api/auth/login` | No | Login and receive JWT |
 | GET | `/api/auth/profile` | Yes | Get current profile |
+| PATCH | `/api/auth/profile` | Yes | Update your own name and phone |
+| POST | `/api/auth/change-password` | Yes | Change password (needs the current one; rate limited) |
+| DELETE | `/api/auth/account` | Player | Delete your own account (needs the password; anonymised like an admin deletion; owners go through support) |
 
 ### Turfs, Courts, Slots
 
@@ -1251,6 +1288,13 @@ Offline booking is useful for:
 | PATCH | `/api/turfs/slots/:slotId` | Owner/Admin | Update slot status |
 | POST | `/api/turfs/courts/:id/holiday` | Owner/Admin | Block full date |
 | POST | `/api/turfs/courts/:id/slots/bulk-block` | Owner/Admin | Block time range |
+| POST | `/api/turfs/:id/court-sets` | Owner | Create a court set (N tennis / pickleball / badminton courts at once) |
+| PUT | `/api/turfs/court-sets/:setId` | Owner | Rename / re-price a set (applies to every court) |
+| DELETE | `/api/turfs/court-sets/:setId` | Owner | Delete a set and its courts (refused if any was ever booked) |
+| POST | `/api/turfs/court-sets/:setId/courts` | Owner | Add courts to a set (max 30) |
+| POST | `/api/turfs/court-sets/:setId/slots/bulk` | Owner | Generate slots for all or chosen courts |
+| POST | `/api/turfs/court-sets/:setId/holiday` | Owner | Block a date for all or chosen courts |
+| POST | `/api/turfs/court-sets/:setId/slots/bulk-block` | Owner | Block a time range for all or chosen courts |
 
 ### Bookings
 
@@ -1258,8 +1302,9 @@ Offline booking is useful for:
 |---|---|---|---|
 | POST | `/api/bookings` | User | Deprecated online booking route; returns 410 |
 | GET | `/api/bookings/mybookings` | User | Player booking list |
+| POST | `/api/bookings/:id/cancel` | User | Player cancels their own booking (full refund; refused once the game has started or inside the cutoff) |
 | GET | `/api/bookings/owner` | Owner/Admin | Owner booking list |
-| PATCH | `/api/bookings/:id/status` | Owner/Admin | Update booking status |
+| PATCH | `/api/bookings/:id/status` | Owner/Admin | Update booking status (a game that has already been played cannot be cancelled) |
 | POST | `/api/bookings/offline` | Owner/Admin | Create offline booking |
 
 ### Payments
@@ -1347,12 +1392,6 @@ npx prisma generate
 npx prisma migrate dev
 ```
 
-Alternative for quick sync:
-
-```bash
-npm run db:push
-```
-
 ### 14.6 Run the App
 
 Backend:
@@ -1386,10 +1425,21 @@ Backend variables:
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string for Prisma |
 | `JWT_SECRET` | Secret key for signing/verifying JWT tokens |
+| `EMAIL_OTP_SECRET` | Backend-only secret (at least 32 bytes in production) used to hash signup verification codes |
+| `RESEND_API_KEY` | Backend-only Resend API key for verification and transactional email |
+| `RESEND_FROM_EMAIL` | Sender address verified in Resend, optionally formatted as `TurfArena <bookings@your-domain>` |
+| `BOOKING_WORKER_INTERVAL_MS` | Polling interval for expiry, refund, and email outbox workers |
 | `CLIENT_URL` | Allowed frontend origin for CORS |
 | `PORT` | Backend port |
 | `RAZORPAY_KEY_ID` | Razorpay key ID |
 | `RAZORPAY_KEY_SECRET` | Razorpay key secret |
+| `RAZORPAY_WEBHOOK_SECRET` | Separate signing secret configured for the Razorpay webhook endpoint |
+| `RAZORPAY_AUTOMATIC_CAPTURE_CONFIRMED` | Production startup attestation; set to `true` only after confirming Dashboard auto-capture |
+| `PAYMENT_MODE` | Must be `RAZORPAY` in production; `MOCK` is local development only |
+| `UPLOAD_STORAGE` | `local` for development or `s3` for production |
+| `AWS_REGION`, `S3_BUCKET` | Production S3 destination; use the backend instance/task IAM role for credentials |
+| `S3_PUBLIC_BASE_URL` | HTTPS CloudFront base URL for uploaded images in production |
+| `TRUST_PROXY_HOPS` | Number of trusted reverse-proxy hops used to derive client IPs for rate limiting |
 | `PLATFORM_COMMISSION_PERCENT` | Platform commission percentage |
 
 Frontend variables:
@@ -1416,13 +1466,11 @@ Implemented security-related features:
 
 Security improvements to mention honestly:
 
-- Move uploaded images from local disk to S3 in production.
 - Add refresh tokens or shorter JWT expiry for stronger session security.
-- Add rate limiting for auth endpoints.
 - Add input sanitization for text fields that are later rendered.
 - Add stricter CORS configuration for production.
 - Add centralized logging and audit logs for owner actions.
-- Add webhook-based payment reconciliation from Razorpay.
+- Use a shared rate-limit store when running multiple API instances.
 
 ## 17. Key Engineering Decisions
 
@@ -1496,30 +1544,29 @@ Reason:
 
 These are useful to discuss in interviews as future improvements:
 
-- Local uploads are stored on disk; production should use S3 or another object store.
+- Development uploads are stored on disk; production startup requires S3-backed uploads.
 - No automated test suite is currently present.
 - Auth state stores user in localStorage; a more secure setup could use httpOnly cookies.
-- Razorpay webhooks are not implemented.
+- Razorpay webhook delivery must be configured in the merchant Dashboard.
 - Admin-specific UI is not implemented even though the role exists.
-- Refund automation is not implemented.
+- Auth and owner-application rate limits use shared PostgreSQL counters. Apply all migrations before starting application instances.
 - Owner can currently have only one turf by service rule.
 - Some frontend types use `any`; stronger domain types would improve maintainability.
 - No pagination is currently implemented for turfs or bookings.
-- No email/SMS notifications are implemented for booking confirmation.
+- Email verification and transactional booking/payment/cancellation/refund notifications use a database outbox and Resend; delivery requires a verified sender domain and configured backend secrets.
 
 ## 19. Future Enhancements
 
 Practical next steps:
 
 - Add automated tests for booking transactions and payment verification.
-- Add Razorpay webhooks for payment reconciliation.
-- Move image storage to S3 with signed uploads or backend upload forwarding.
+- Configure live Razorpay webhooks and monitor delivery/reconciliation.
 - Add search by distance using latitude/longitude.
 - Add maps UI for turf discovery.
 - Add refund workflow for cancelled online bookings.
 - Add owner analytics dashboard with revenue charts and slot utilization.
 - Add admin dashboard for approving turfs and resolving disputes.
-- Add notification system using email, SMS, or WhatsApp.
+- Add Resend delivery webhooks and monitoring for bounce, complaint, and delivery events.
 - Add pagination and server-side filtering for marketplace and booking pages.
 - Add recurring slot templates.
 
@@ -1540,13 +1587,13 @@ Use these bullets depending on resume space:
 
 Short version:
 
-> Developed BookMyTurf, a full-stack sports venue booking app with React, Express, Prisma, PostgreSQL, JWT auth, Razorpay payments, role-based dashboards, slot scheduling, offline bookings, and concurrency-safe booking transactions.
+> Developed TurfArena, a full-stack sports venue booking app with React, Express, Prisma, PostgreSQL, JWT auth, Razorpay payments, role-based dashboards, slot scheduling, offline bookings, and concurrency-safe booking transactions.
 
 ## 21. Interview Explanation Script
 
 Use this as a spoken answer:
 
-> BookMyTurf is a full-stack turf booking application. Players can browse turfs, filter courts by sport, select available slots, and pay online through Razorpay. Turf owners have a separate dashboard where they can create a facility, add courts, configure pricing, generate slots in bulk, block holidays, and create offline bookings for walk-in customers.
+> TurfArena is a full-stack turf booking application. Players can browse turfs, filter courts by sport, select available slots, and pay online through Razorpay. Turf owners have a separate dashboard where they can create a facility, add courts, configure pricing, generate slots in bulk, block holidays, and create offline bookings for walk-in customers.
 >
 > The frontend is built with React, TypeScript, Vite, React Router, Redux Toolkit, and Axios. I separated API calls into service files like authService, turfService, bookingService, and paymentService. The backend uses Express with a route-controller-service-repository structure. Prisma ORM connects to PostgreSQL.
 >
@@ -1590,9 +1637,15 @@ Owners choose a date range, days of week, start time, end time, and duration. Th
 
 UTC avoids ambiguity and makes backend storage consistent. The application converts owner-entered IST date/time into UTC before saving.
 
-### What would you improve next?
+### How are concurrent bookings handled?
 
-I would add automated tests around booking transactions and payments, implement Razorpay webhooks, move image uploads to S3, add notifications, and build owner analytics.
+Each bookable resource and start time has a capacity-window row. Booking, cancellation, payment, expiry, and owner slot changes lock that row and its slots in a consistent order, then recalculate capacity from active bookings. Full bookings use two capacity units and half bookings use one.
+
+Pending online bookings hold capacity for five minutes by default. The duration is configurable with `BOOKING_HOLD_DURATION_MINUTES`. An in-process scheduled worker expires holds; multiple application instances coordinate through PostgreSQL row locks.
+
+### How are late payments and refunds handled?
+
+Checkout verification fetches the payment from Razorpay and confirms only a captured payment. A signed Razorpay webhook is also mounted at `/api/payments/razorpay/webhook`. A captured payment for an expired or cancelled booking is recorded without restoring the booking, then queued for an idempotent Razorpay refund. The worker reconciles uncertain refund responses with Razorpay and records provider-confirmed completion.
 
 ## 23. Code Walkthrough Order
 
@@ -1621,7 +1674,7 @@ Users
   -> S3 for images
 ```
 
-Current local implementation serves uploaded images from backend disk storage. For production, the guide recommends moving images to S3.
+Development can store uploaded images on backend disk. Production startup requires S3 storage; the backend validates JPEG, PNG, and WebP file signatures and uploads them to the configured bucket. Set `S3_PUBLIC_BASE_URL` to the HTTPS CloudFront URL serving that bucket.
 
 Production checklist:
 
@@ -1633,7 +1686,11 @@ Production checklist:
 - Use HTTPS through ACM and ALB.
 - Configure strict CORS.
 - Run Prisma migrations against production database.
-- Move local uploads to S3.
+- Configure live Razorpay keys and automatic capture in the Razorpay Dashboard. The API verifies the Checkout signature, fetches payment status and amount server-side, and confirms only captured payments. Razorpay recommends auto-capture and validating both callback signatures and webhooks.
+- Configure a Razorpay webhook for `payment.captured`, `payment.failed`, `refund.processed`, and `refund.failed`, using the public HTTPS endpoint `/api/payments/razorpay/webhook` and store its separate signing secret in `RAZORPAY_WEBHOOK_SECRET`.
+- Set `PAYMENT_MODE=RAZORPAY`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_AUTOMATIC_CAPTURE_CONFIRMED=true` only after checking the Dashboard setting. Configure `BOOKING_HOLD_DURATION_MINUTES` and worker retry settings as needed.
+- Set `UPLOAD_STORAGE=s3`, `AWS_REGION`, `S3_BUCKET`, and `S3_PUBLIC_BASE_URL`; use an EC2/task IAM role with least-privilege `s3:PutObject` and `s3:DeleteObject` permissions for the image prefix.
+- Ensure only one worker loop runs per application process and allow all instances to reach the same PostgreSQL database; database row locks and `SKIP LOCKED` coordinate work across instances.
 - Add logs and monitoring.
 
 ## 25. Quick Mental Model
@@ -1654,4 +1711,16 @@ Think of the app as four connected systems:
 
 That is the cleanest way to explain the project in an interview.
 
-# BookMyTurf
+## 26. Booking Concurrency Tests
+
+The backend integration tests require a dedicated PostgreSQL database because they create and remove fixtures. Apply migrations to an isolated test database, then run:
+
+```bash
+cd server
+DATABASE_URL="postgresql://.../bookmyturf_test?schema=public" npx prisma migrate deploy
+TEST_DATABASE_URL="postgresql://.../bookmyturf_test?schema=public" npm test
+```
+
+When `TEST_DATABASE_URL` is unset, the integration suite is reported as skipped instead of aborting `npm test`. The tests cover concurrent shared-court bookings, full and half capacity, missing and mismatched linked slots, multi-slot booking groups (including all-or-nothing conflicts and one-payment confirmation), payment and expiry races, booking rollback, duplicate payment callbacks, and refund retries/reconciliation.
+
+# TurfArena

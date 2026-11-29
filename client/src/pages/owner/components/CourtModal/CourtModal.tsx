@@ -1,48 +1,37 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, Camera, Trash2, Save, AlertCircle } from 'lucide-react';
 import { turfService } from '../../../../services/turfService';
 import styles from '../../OwnerTurfs/OwnerTurfs.module.css'; // Reuse dashboard styles
-import { IMAGE_BASE_URL } from '../../../../config';
+import { resolveImageUrl } from '../../../../utils/imageUrl';
+import { apiErrorMessage } from '../../../../utils/apiError';
+import { isCourtSetSport } from '../../../../utils/courtSets';
 
 interface CourtModalProps {
   turfId: string;
   court?: any;
   onClose: () => void;
   onRefresh: () => void;
+  /** Offered for a new tennis / pickleball / badminton court: add many courts at once as a court set instead. */
+  onUseCourtSet?: () => void;
 }
 
-const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefresh }) => {
+const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefresh, onUseCourtSet }) => {
   const sanitizePrice = (value: string) => value.replace(/[^\d]/g, '');
 
-  const [formData, setFormData] = useState({
-    name: '',
-    type: 'FOOTBALL',
-    pricePerHour: '',
-    weekendPricePerHour: '',
-    allowHalfCourtBooking: false,
-    halfCourtPricePerHour: '',
-    halfCourtWeekendPricePerHour: ''
-  });
+  const [formData, setFormData] = useState(() => ({
+    name: court?.name || '',
+    type: court?.type || 'FOOTBALL',
+    pricePerHour: court?.pricePerHour?.toString() || '',
+    weekendPricePerHour: court?.weekendPricePerHour?.toString() || '',
+    allowHalfCourtBooking: Boolean(court?.allowHalfCourtBooking),
+    halfCourtPricePerHour: court?.halfCourtPricePerHour?.toString() || '',
+    halfCourtWeekendPricePerHour: court?.halfCourtWeekendPricePerHour?.toString() || ''
+  }));
   const [images, setImages] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
-  const [existingImages, setExistingImages] = useState<string[]>([]);
+  const [existingImages, setExistingImages] = useState<string[]>(court?.images || []);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (court) {
-      setFormData({
-        name: court.name || '',
-        type: court.type || 'FOOTBALL',
-        pricePerHour: court.pricePerHour?.toString() || '',
-        weekendPricePerHour: court.weekendPricePerHour?.toString() || '',
-        allowHalfCourtBooking: Boolean(court.allowHalfCourtBooking),
-        halfCourtPricePerHour: court.halfCourtPricePerHour?.toString() || '',
-        halfCourtWeekendPricePerHour: court.halfCourtWeekendPricePerHour?.toString() || ''
-      });
-      setExistingImages(court.images || []);
-    }
-  }, [court]);
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
@@ -96,7 +85,7 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
       onRefresh();
       onClose();
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to save court details.');
+      setError(apiErrorMessage(err, 'Failed to save court details.'));
     } finally {
       setIsLoading(false);
     }
@@ -106,8 +95,8 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
     <div className={styles.modalOverlay}>
       <div className={`${styles.modalContent} ${styles.modalNarrow}`}>
         <div className={styles.modalHeader}>
-          <h2>{court ? 'Edit Court' : 'Add New Court'}</h2>
-          <button onClick={onClose} className={styles.closeBtn}><X size={24} /></button>
+          <h2>{court ? 'Edit court' : 'Add court'}</h2>
+          <button type="button" onClick={onClose} className={styles.closeBtn} aria-label="Close court form"><X size={24} /></button>
         </div>
 
         {error && (
@@ -119,18 +108,20 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
         <form onSubmit={handleSubmit} className={styles.formContainer}>
           <div className={`${styles.formGrid} ${styles.singleColumnGrid}`}>
             <div className={styles.inputGroup}>
-              <label>Court Name</label>
+              <label>Court name</label>
               <input 
                 type="text" 
                 value={formData.name} 
                 onChange={e => setFormData({...formData, name: e.target.value})}
                 placeholder="e.g. Main Football Arena"
+                minLength={2}
+                maxLength={100}
                 required 
               />
             </div>
 
             <div className={styles.inputGroup}>
-              <label>Court Type</label>
+              <label>Court type</label>
               <select 
                 value={formData.type} 
                 onChange={e => setFormData({...formData, type: e.target.value})}
@@ -141,12 +132,20 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
                 <option value="CRICKET_FOOTBALL">Cricket/Football</option>
                 <option value="TENNIS">Tennis</option>
                 <option value="PICKLEBALL">Pickleball</option>
+                <option value="BADMINTON">Badminton</option>
               </select>
             </div>
 
+            {!court && onUseCourtSet && isCourtSetSport(formData.type) && (
+              <div className={styles.setHintBox}>
+                <p>Have several {formData.type.toLowerCase()} courts? Add them all at once as a court set: priced together, scheduled together, and players book any free court.</p>
+                <button type="button" onClick={onUseCourtSet}>Add as a court set</button>
+              </div>
+            )}
+
             <div className={styles.priceGrid}>
               <div className={styles.inputGroup}>
-                <label>Standard Price (Rs/hr)</label>
+                <label>Standard price (Rs/hr)</label>
                 <input 
                   type="text"
                   inputMode="numeric"
@@ -158,7 +157,7 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
                 />
               </div>
               <div className={styles.inputGroup}>
-                <label>Weekend Price (Rs/hr)</label>
+                <label>Weekend price (Rs/hr)</label>
                 <input 
                   type="text"
                   inputMode="numeric"
@@ -172,7 +171,7 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
 
             <div className={styles.inlineToggleRow}>
               <div>
-                <label>Half Court Booking</label>
+                <label>Half court booking</label>
                 <p>Allow two half-court bookings in the same time slot.</p>
               </div>
               <button
@@ -188,7 +187,7 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
             {formData.allowHalfCourtBooking && (
               <div className={styles.priceGrid}>
                 <div className={styles.inputGroup}>
-                  <label>Half Court Price (Rs/hr)</label>
+                  <label>Half court price (Rs/hr)</label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -200,7 +199,7 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
                   />
                 </div>
                 <div className={styles.inputGroup}>
-                  <label>Half Court Weekend (Rs/hr)</label>
+                  <label>Half court weekend (Rs/hr)</label>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -214,11 +213,11 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
             )}
 
             <div className={`${styles.uploadSection} ${styles.uploadSectionCompact}`}>
-              <label className={styles.uploadText}>Court Images</label>
+              <label className={styles.uploadText}>Court photos</label>
               <div className={`${styles.imageGrid} ${styles.imageGridCompact}`}>
                 {existingImages.map((img, idx) => (
                   <div key={idx} className={styles.imagePreviewCard}>
-                    <img src={`${IMAGE_BASE_URL}${img}`} alt="Existing" />
+                    <img src={resolveImageUrl(img)} alt="Existing" />
                     <button type="button" onClick={() => removeExistingImage(idx)} className={`${styles.overlayActionBtn} ${styles.overlayCornerBtn}`}>
                       <Trash2 size={16} />
                     </button>
@@ -226,7 +225,7 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
                 ))}
                 {previews.map((url, idx) => (
                   <div key={idx} className={styles.imagePreviewCard}>
-                    <img src={url} alt="New Preview" />
+                    <img src={url} alt="New photo preview" />
                     <button type="button" onClick={() => removeNewImage(idx)} className={`${styles.overlayActionBtn} ${styles.overlayCornerBtn}`}>
                       <Trash2 size={16} />
                     </button>
@@ -234,7 +233,7 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
                 ))}
                 <label className={`${styles.fileUpload} ${styles.fileUploadCompact}`}>
                   <Camera size={24} />
-                  <span>Add Photo</span>
+                  <span>Add photo</span>
                   <input type="file" multiple accept="image/*" onChange={handleImageChange} />
                 </label>
               </div>
@@ -245,7 +244,7 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
             <button type="button" className={styles.cancelBtn} onClick={onClose}>Cancel</button>
             <button type="submit" className={styles.saveBtn} disabled={isLoading}>
               <Save size={18} className={styles.saveIcon} />
-              {isLoading ? 'Saving...' : court ? 'Update Court' : 'Create Court'}
+              {isLoading ? 'Saving…' : court ? 'Save court' : 'Add court'}
             </button>
           </div>
         </form>

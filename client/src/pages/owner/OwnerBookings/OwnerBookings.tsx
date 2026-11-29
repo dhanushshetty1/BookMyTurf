@@ -1,311 +1,257 @@
-import React, { useEffect, useState } from 'react';
-import { bookingService } from '../../../services/bookingService';
-import styles from '../OwnerTurfs/OwnerTurfs.module.css';
-import bStyles from './OwnerBookings.module.css';
-import { 
-  Calendar, Clock, Phone, CheckCircle, 
-  XCircle, Eye, EyeOff, Search, Layout
-} from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { bookingService, type OwnerBooking } from '../../../services/bookingService';
+import styles from './OwnerBookings.module.css';
+import { Calendar, Eye, EyeOff, RotateCcw, Search, X, XCircle } from 'lucide-react';
 import { formatTime } from '../../../utils/formatTime';
+import { rupees } from '../../../utils/money';
 import ConfirmationModal from '../../../components/common/ConfirmationModal/ConfirmationModal';
-import { formatDate } from '../../../utils/formatDate';
+import { apiErrorMessage } from '../../../utils/apiError';
+import { useNow } from '../../../hooks/useNow';
+import {
+  BOOKING_VIEWS, customerName, dayLabel, filterBookings, groupByDay, isFinished, isLive, type BookingView,
+} from '../../../utils/ownerBookings';
 
-const displayToIsoDate = (date: string) => {
-  const match = date.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!match) return '';
+const maskPhone = (phone?: string | null) => (phone ? `${phone.substring(0, 3)}******${phone.substring(phone.length - 1)}` : 'No phone');
 
-  const [, day, month, year] = match;
-  const iso = `${year}-${month}-${day}`;
-  const parsed = new Date(`${iso}T00:00:00`);
-  const isValid =
-    !Number.isNaN(parsed.getTime()) &&
-    parsed.getFullYear() === Number(year) &&
-    parsed.getMonth() + 1 === Number(month) &&
-    parsed.getDate() === Number(day);
-
-  return isValid ? iso : '';
+const EMPTY_MESSAGES: Record<BookingView, string> = {
+  UPCOMING: 'No upcoming bookings yet.',
+  TODAY: 'No bookings today.',
+  PAST: 'No past bookings in this range.',
+  CANCELLED: 'No cancelled bookings.',
+  ALL: 'No bookings yet.',
 };
 
-const normalizeDisplayDate = (value: string) => {
-  const digits = value.replace(/\D/g, '').slice(0, 8);
-  const day = digits.slice(0, 2);
-  const month = digits.slice(2, 4);
-  const year = digits.slice(4, 8);
-  return [day, month, year].filter(Boolean).join('/');
-};
-
+/** Every booking at the owner's turf, by day: look up a code or cancel. Same rules as the mobile app. */
 const OwnerBookings: React.FC = () => {
-  const [bookings, setBookings] = useState<any[]>([]);
+  const [bookings, setBookings] = useState<OwnerBooking[]>([]);
+  // Recent bookings load first; "Show older bookings" pages back from here.
+  const [olderCursor, setOlderCursor] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [revealedIds, setRevealedIds] = useState<string[]>([]);
-  const [filterStatus, setFilterStatus] = useState('ALL');
+  const [view, setView] = useState<BookingView>('UPCOMING');
   const [filterDate, setFilterDate] = useState('');
-  const [displayFilterDate, setDisplayFilterDate] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [cancelConfirm, setCancelConfirm] = useState({
-    isOpen: false,
-    bookingId: ''
-  });
+  const [cancelId, setCancelId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const now = useNow();
 
-  const fetchBookings = async () => {
+  const load = useCallback(async () => {
     try {
-      setIsLoading(true);
-      const data = await bookingService.getOwnerBookings();
-      setBookings(data);
-    } catch {
-      setError('Failed to fetch bookings.');
+      const page = await bookingService.getOwnerBookings();
+      setBookings(page.bookings);
+      setOlderCursor(page.olderCursor);
+      setError('');
+    } catch (err) {
+      setError(apiErrorMessage(err, 'Could not load bookings. Check your connection and try again.'));
     } finally {
       setIsLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchBookings();
   }, []);
 
-  const handleStatusUpdate = async (id: string, status: string) => {
-    if (status === 'CANCELLED') {
-      setCancelConfirm({ isOpen: true, bookingId: id });
-      return;
-    }
-    
-    await executeStatusUpdate(id, status);
-  };
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load only sets state after its request resolves
+    void load();
+  }, [load]);
 
-  const executeStatusUpdate = async (id: string, status: string) => {
+  const loadOlder = async () => {
+    if (!olderCursor || loadingOlder) return;
+    setLoadingOlder(true);
     try {
-      await bookingService.updateBookingStatus(id, status);
-      fetchBookings();
+      const page = await bookingService.getOwnerBookings(olderCursor);
+      setBookings((current) => {
+        const seen = new Set(current.map((b) => b.id));
+        return [...current, ...page.bookings.filter((b) => !seen.has(b.id))]; // a page may repeat a game
+      });
+      setOlderCursor(page.olderCursor);
+      setError('');
     } catch (err) {
-      console.error(err);
+      setError(apiErrorMessage(err, 'Could not load older bookings. Please try again.'));
+    } finally {
+      setLoadingOlder(false);
     }
   };
 
-  const confirmCancellation = async () => {
-    await executeStatusUpdate(cancelConfirm.bookingId, 'CANCELLED');
-    setCancelConfirm(prev => ({ ...prev, isOpen: false }));
+  const cancelBooking = async (id: string) => {
+    setActionError('');
+    setBusyId(id);
+    try {
+      await bookingService.updateBookingStatus(id, 'CANCELLED');
+      await load();
+    } catch (err) {
+      setActionError(apiErrorMessage(err, 'Could not update this booking. Please try again.'));
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const toggleReveal = (id: string) => {
-    setRevealedIds(prev => 
-      prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
-    );
+    setRevealedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   };
 
-  const maskPhone = (phone: string | null) => {
-    if (!phone) return 'N/A';
-    return phone.substring(0, 3) + '******' + phone.substring(phone.length - 1);
-  };
-
-  const filteredBookings = bookings.filter(b => {
-    // 1. Status Filter
-    let matchesStatus = filterStatus === 'ALL' || b.bookingStatus === filterStatus;
-    
-    // Special case for TODAY_LIVE
-    if (filterStatus === 'TODAY_LIVE') {
-      const now = new Date();
-      const todayIso = now.toISOString().split('T')[0];
-      const bookingDate = b.slot?.startTimeUTC ? new Date(b.slot.startTimeUTC).toISOString().split('T')[0] : '';
-      
-      // Slot must be today AND (not started yet OR started within the last 30 minutes)
-      const startTime = b.slot?.startTimeUTC ? new Date(b.slot.startTimeUTC) : null;
-      const thirtyMinsAgo = new Date(now.getTime() - 30 * 60 * 1000);
-      
-      const isWithinTimeWindow = Boolean(startTime && startTime >= thirtyMinsAgo);
-      
-      matchesStatus = bookingDate === todayIso && isWithinTimeWindow;
-    }
-
-    // 2. Search Filter
-    const customerName = b.isOffline ? b.guestName : b.user?.name;
-    const matchesSearch = !searchTerm || customerName?.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    // 3. Date Filter
-    const bookingDate = b.slot?.startTimeUTC ? new Date(b.slot.startTimeUTC).toISOString().split('T')[0] : '';
-    const matchesDate = !filterDate || bookingDate === filterDate;
-    
-    return matchesStatus && matchesSearch && matchesDate;
-  }).sort((a, b) => {
-    const dateA = a.slot?.startTimeUTC ? new Date(a.slot.startTimeUTC).toISOString().split('T')[0] : '';
-    const dateB = b.slot?.startTimeUTC ? new Date(b.slot.startTimeUTC).toISOString().split('T')[0] : '';
-    
-    // Primary Sort: Date Descending (e.g., May 7th comes before May 6th)
-    if (dateA !== dateB) {
-      return dateB.localeCompare(dateA);
-    }
-    
-    // Secondary Sort: Time Ascending (e.g., 10:00 AM comes before 8:00 PM)
-    const timeA = a.slot?.startTimeUTC ? new Date(a.slot.startTimeUTC).getTime() : 0;
-    const timeB = b.slot?.startTimeUTC ? new Date(b.slot.startTimeUTC).getTime() : 0;
-    return timeA - timeB;
-  });
+  const visible = filterBookings(bookings, { view, search: searchTerm, date: filterDate }, now);
+  const days = groupByDay(visible, view);
+  const cancelTarget = bookings.find((b) => b.id === cancelId);
 
   return (
-    <div className={bStyles.container}>
-      <div className={bStyles.header}>
+    <div className={styles.page}>
+      <header className={styles.header}>
         <div>
-          <h1 className={styles.headerTitle}>Finance & Operations</h1>
-          <p className={styles.subtitle}>Audit revenue streams and manage live turf schedules.</p>
+          <h1 className={styles.title}>Bookings</h1>
+          <p className={styles.subtitle}>See who is coming, look up entry codes and cancel when needed.</p>
         </div>
-      </div>
+        <button type="button" className={styles.iconBtn} onClick={() => { setIsLoading(true); void load(); }} aria-label="Refresh" title="Refresh">
+          <RotateCcw size={16} />
+        </button>
+      </header>
 
-      {error && <div className={bStyles.errorAlert}>{error}</div>}
+      {error && <div className={styles.errorAlert} role="alert">{error}</div>}
+      {actionError && <div className={styles.errorAlert} role="alert">{actionError}</div>}
 
-      <div className={bStyles.controlsRow}>
-        <div className={bStyles.searchWrapper}>
-          <Search size={18} className={bStyles.searchIcon} />
-          <input 
-            type="text" 
-            placeholder="Search by customer name..." 
-            className={bStyles.searchInput}
+      <div className={styles.toolbar}>
+        <div className={styles.tabs} role="tablist" aria-label="Which bookings">
+          {BOOKING_VIEWS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="tab"
+              aria-selected={view === option.value}
+              className={`${styles.tab} ${view === option.value ? styles.tabActive : ''}`}
+              onClick={() => setView(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <div className={styles.search}>
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search by customer name or entry code"
+            placeholder="Name or entry code"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        
-        <select 
-          className={bStyles.filterSelect}
-          value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
-        >
-          <option value="ALL">All Status</option>
-          <option value="TODAY_LIVE">Today's Live</option>
-          <option value="PENDING">Pending</option>
-          <option value="CONFIRMED">Confirmed</option>
-          <option value="CANCELLED">Cancelled</option>
-        </select>
-
-        <div className={bStyles.dateFilterWrapper}>
-          <input
-            type="text"
-            inputMode="numeric"
-            placeholder="dd/mm/yyyy"
-            className={bStyles.filterSelect}
-            value={displayFilterDate}
-            onChange={(e) => {
-              const displayDate = normalizeDisplayDate(e.target.value);
-              setDisplayFilterDate(displayDate);
-              setFilterDate(displayToIsoDate(displayDate));
-            }}
-            pattern="\d{2}/\d{2}/\d{4}"
-            maxLength={10}
-          />
-          <Calendar size={16} />
+        <div className={styles.dateFilter}>
+          <Calendar size={16} aria-hidden="true" />
+          <input type="date" aria-label="Show one day" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} />
+          {filterDate && (
+            <button type="button" className={styles.clearDate} onClick={() => setFilterDate('')} aria-label="Clear date">
+              <X size={14} />
+            </button>
+          )}
         </div>
-        {filterDate && (
-          <button 
-            className={bStyles.clearDateBtn} 
-            onClick={() => {
-              setFilterDate('');
-              setDisplayFilterDate('');
-            }}
-          >
-            Clear Date
-          </button>
-        )}
       </div>
 
       {isLoading ? (
-        <div className={bStyles.emptyState}>
-          <div className={`${bStyles.emptyIcon} ${bStyles.emptyIconDashed}`}>
-             <Clock size={32} className="animate-spin" />
-          </div>
-          <p>Synchronizing booking data...</p>
+        <div className={styles.empty}>
+          <RotateCcw size={24} className="animate-spin" />
+          <p>Loading bookings…</p>
         </div>
-      ) : filteredBookings.length === 0 ? (
-        <div className={bStyles.emptyState}>
-          <div className={bStyles.emptyIcon}>
-            <Calendar size={32} />
-          </div>
-          <h3>No Records Found</h3>
-          <p>Adjust your filters or use the sidebar for new entries.</p>
+      ) : error && bookings.length === 0 ? (
+        <div className={styles.empty}>
+          <button type="button" className={styles.linkBtn} onClick={() => { setIsLoading(true); void load(); }}>Try again</button>
+        </div>
+      ) : days.length === 0 ? (
+        <div className={styles.empty}>
+          <Calendar size={28} />
+          <p>{searchTerm || filterDate ? 'No bookings match your search.' : EMPTY_MESSAGES[view]}</p>
+          {(searchTerm || filterDate) && (
+            <button type="button" className={styles.linkBtn} onClick={() => { setSearchTerm(''); setFilterDate(''); }}>Clear search</button>
+          )}
         </div>
       ) : (
-        <div className={bStyles.bookingList}>
-          {filteredBookings.map((booking) => {
-            const customerName = booking.isOffline ? booking.guestName : booking.user?.name;
-            const phoneToShow = booking.isOffline ? booking.guestPhone : booking.user?.phone;
-            
-            return (
-              <div key={booking.id} className={bStyles.bookingCard}>
-                <div className={bStyles.cardMain}>
-                  <div className={bStyles.cardHeader}>
-                    <div className={bStyles.customerInfo}>
-                      <span className={bStyles.customerName}>{customerName}</span>
-                    <span className={bStyles.bookingCodeLabel}>Code: {booking.bookingCode || 'N/A'}</span>
-                  </div>
-                  {booking.isOffline && <span className={`${bStyles.badge} ${bStyles.offlineBadge}`}>OFFLINE</span>}
-                  <span className={`${bStyles.badge} ${booking.bookingType === 'HALF' ? bStyles.halfBadge : bStyles.fullBadge}`}>
-                    {booking.bookingType === 'HALF' ? 'HALF COURT' : 'FULL COURT'}
-                  </span>
-                </div>
-                  
-                  <div className={bStyles.cardMeta}>
-                    <div className={bStyles.metaItem}>
-                      <Layout size={16} />
-                      {booking.turf?.name}
+        days.map((day) => (
+          <section key={day.date} className={styles.day} aria-labelledby={`day-${day.date}`}>
+            <h2 id={`day-${day.date}`} className={styles.dayTitle}>
+              {dayLabel(day.date, now)}
+              <span>{day.bookings.length} booking{day.bookings.length === 1 ? '' : 's'}</span>
+            </h2>
+            <ul className={styles.list}>
+              {day.bookings.map((booking) => {
+                const phone = booking.isOffline ? booking.guestPhone : booking.user?.phone;
+                const revealed = revealedIds.includes(booking.id);
+                const finished = isFinished(booking, now);
+                const live = isLive(booking, now);
+                const cancelled = booking.bookingStatus === 'CANCELLED';
+                return (
+                  <li key={booking.id} className={`${styles.row} ${cancelled ? styles.rowCancelled : ''} ${finished && !cancelled ? styles.rowDone : ''}`}>
+                    <div className={styles.time}>
+                      <strong>{formatTime(booking.slot.startTimeUTC)}</strong>
+                      <span>{formatTime(booking.slot.endTimeUTC)}</span>
                     </div>
-                    <div className={bStyles.metaItem}>
-                      <Calendar size={16} />
-                      {formatDate(booking.slot?.startTimeUTC)}
-                    </div>
-                    <div className={bStyles.metaItem}>
-                      <Clock size={16} />
-                      {formatTime(booking.slot?.startTimeUTC)} - {formatTime(booking.slot?.endTimeUTC)}
-                    </div>
-                    <div className={bStyles.metaItem}>
-                      <Phone size={16} />
-                      {revealedIds.includes(booking.id) ? (phoneToShow || 'N/A') : maskPhone(phoneToShow)}
-                      <button onClick={() => toggleReveal(booking.id)} className={bStyles.revealBtn}>
-                        {revealedIds.includes(booking.id) ? <EyeOff size={14} /> : <Eye size={14} />}
-                      </button>
-                    </div>
-                  </div>
-                </div>
 
-                <div className={bStyles.cardSide}>
-                  <div className={bStyles.priceTag}>Rs {booking.totalAmount?.toLocaleString()}</div>
-                  <div className={bStyles.actionRow}>
-                    <span className={`${bStyles.statusBadge} ${bStyles['status-' + booking.bookingStatus]}`}>
-                      {booking.bookingStatus}
-                    </span>
-                    <div className={bStyles.actionButtons}>
-                      {booking.bookingStatus === 'PENDING' && (
-                        <button 
-                          onClick={() => handleStatusUpdate(booking.id, 'CONFIRMED')} 
-                          className={`${bStyles.actionBtn} ${bStyles.confirmBtn}`}
-                          title="Confirm"
-                        >
-                          <CheckCircle size={18} />
-                        </button>
-                      )}
-                      {booking.bookingStatus !== 'CANCELLED' && (
-                        <button 
-                          onClick={() => handleStatusUpdate(booking.id, 'CANCELLED')} 
-                          className={`${bStyles.actionBtn} ${bStyles.cancelBtn}`}
-                          title="Cancel"
-                        >
-                          <XCircle size={18} />
+                    <div className={styles.who}>
+                      <strong>{customerName(booking)}</strong>
+                      <span>
+                        {booking.court?.name || 'Court'}
+                        {booking.bookingType === 'HALF' ? ' · Half court' : ''}
+                        {booking.bookingCode ? ` · Code ${booking.bookingCode}` : ''}
+                      </span>
+                    </div>
+
+                    <div className={styles.phone}>
+                      <span>{revealed ? phone || 'No phone' : maskPhone(phone)}</span>
+                      {phone && (
+                        <button type="button" onClick={() => toggleReveal(booking.id)} className={styles.revealBtn} aria-label={`${revealed ? 'Hide' : 'Show'} customer phone`}>
+                          {revealed ? <EyeOff size={14} /> : <Eye size={14} />}
                         </button>
                       )}
                     </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+
+                    <div className={styles.tags}>
+                      {live && <span className={`${styles.tag} ${styles.tagLive}`}><i aria-hidden="true" /> Live</span>}
+                      {cancelled && <span className={`${styles.tag} ${styles.tagCancelled}`}>Cancelled</span>}
+                      {booking.bookingStatus === 'PENDING' && <span className={`${styles.tag} ${styles.tagPending}`}>Awaiting payment</span>}
+                      {!cancelled && booking.isOffline && <span className={`${styles.tag} ${styles.tagWalkIn}`}>Walk-in</span>}
+                    </div>
+
+                    <strong className={styles.amount}>{rupees(booking.totalAmount)}</strong>
+
+                    {/* Only confirmed games still to finish can be cancelled: a finished one was played, and an unpaid
+                        checkout releases itself when its hold runs out. */}
+                    <div className={styles.actions}>
+                      {booking.bookingStatus === 'CONFIRMED' && !finished && (
+                        <button
+                          type="button"
+                          onClick={() => setCancelId(booking.id)}
+                          className={`${styles.actionBtn} ${styles.cancelBtn}`}
+                          disabled={busyId === booking.id}
+                          title="Cancel booking"
+                          aria-label={`Cancel booking ${booking.bookingCode || ''}`}
+                        >
+                          <XCircle size={16} />
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))
+      )}
+
+      {!isLoading && olderCursor && (
+        <button type="button" className={styles.olderBtn} onClick={() => void loadOlder()} disabled={loadingOlder}>
+          {loadingOlder ? 'Loading…' : 'Show older bookings'}
+        </button>
       )}
 
       <ConfirmationModal
-        isOpen={cancelConfirm.isOpen}
+        isOpen={Boolean(cancelId)}
         title="Cancel this booking?"
-        message="Are you sure you want to cancel this booking? This action cannot be undone. If the payment was made online, the refund will be processed to the original payment method within 5-7 business days."
-        confirmLabel="Yes, Cancel Booking"
-        cancelLabel="No, Keep Booking"
-        onConfirm={confirmCancellation}
-        onCancel={() => setCancelConfirm(prev => ({ ...prev, isOpen: false }))}
+        message={`${cancelTarget?.bookingGroupId ? 'This is a multi-slot booking: all its time slots share one entry pass and payment, so they will all be cancelled together. ' : ''}This can't be undone. If the player paid online, the refund goes back to their original payment method within 5–7 business days.`}
+        confirmLabel="Yes, cancel booking"
+        cancelLabel="No, keep it"
+        onConfirm={() => {
+          if (cancelId) void cancelBooking(cancelId);
+          setCancelId(null);
+        }}
+        onCancel={() => setCancelId(null)}
       />
     </div>
   );

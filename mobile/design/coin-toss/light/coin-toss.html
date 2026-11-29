@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TurfArena — Coin toss (light)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&amp;family=Barlow+Condensed:ital,wght@0,700;0,800;1,800;1,900&amp;display=swap">
+<style>
+body{margin:0;background:#F4F7F2}
+a{color:#0F6B3A}a:hover{color:#06140E}
+@keyframes tcFlipH{0%{transform:translateY(0) scale(1) rotateX(0deg);animation-timing-function:cubic-bezier(.15,.7,.35,1)}45%{transform:translateY(-250px) scale(1.25) rotateX(900deg);animation-timing-function:cubic-bezier(.6,0,.85,.4)}86%{transform:translateY(0) scale(1) rotateX(1800deg);animation-timing-function:ease-out}93%{transform:translateY(-16px) scale(1) rotateX(1800deg);animation-timing-function:ease-in}100%{transform:translateY(0) scale(1) rotateX(1800deg)}}
+@keyframes tcFlipT{0%{transform:translateY(0) scale(1) rotateX(0deg);animation-timing-function:cubic-bezier(.15,.7,.35,1)}45%{transform:translateY(-250px) scale(1.25) rotateX(990deg);animation-timing-function:cubic-bezier(.6,0,.85,.4)}86%{transform:translateY(0) scale(1) rotateX(1980deg);animation-timing-function:ease-out}93%{transform:translateY(-16px) scale(1) rotateX(1980deg);animation-timing-function:ease-in}100%{transform:translateY(0) scale(1) rotateX(1980deg)}}
+@keyframes tcShadow{0%{transform:scale(1);opacity:.6;animation-timing-function:cubic-bezier(.15,.7,.35,1)}45%{transform:scale(.4);opacity:.15;animation-timing-function:cubic-bezier(.6,0,.85,.4)}86%,100%{transform:scale(1);opacity:.6}}
+@keyframes tcIdle{0%,100%{transform:translateY(0) rotateY(0deg)}50%{transform:translateY(-8px) rotateY(18deg)}}
+@keyframes tcBand{0%{transform:translateX(-115%)}100%{transform:translateX(0)}}
+@keyframes tcSlam{0%{opacity:0;transform:scale(1.4)}55%{opacity:1;transform:scale(.94)}75%{transform:scale(1.03)}100%{opacity:1;transform:scale(1)}}
+@keyframes tcShake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+@keyframes tcUp{0%{opacity:0;transform:translateY(16px)}100%{opacity:1;transform:none}}
+@keyframes tcBurst{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(1.8)}}
+@keyframes tcPulse{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes tcBeam{0%{opacity:.4}50%{opacity:1}100%{opacity:.4}}
+.tc-coin{transform-style:preserve-3d}
+.tc-idle{animation:tcIdle 2.6s ease-in-out infinite}
+.tc-flipH{animation:tcFlipH 1.6s both}
+.tc-flipT{animation:tcFlipT 1.6s both}
+.tc-landH{transform:rotateX(0deg)}
+.tc-landT{transform:rotateX(180deg)}
+.tc-shadowFly{animation:tcShadow 1.6s both}
+.tc-band{animation:tcBand .28s cubic-bezier(.85,0,.15,1) both}
+.tc-slam{animation:tcSlam .32s cubic-bezier(.2,.9,.3,1) both .12s}
+.tc-shake{animation:tcShake .3s linear both .26s}
+.tc-up1{animation:tcUp .35s cubic-bezier(.2,.9,.25,1) both .32s}
+.tc-up2{animation:tcUp .35s cubic-bezier(.2,.9,.25,1) both .44s}
+.tc-up3{animation:tcUp .35s cubic-bezier(.2,.9,.25,1) both .56s}
+.tc-burst{animation:tcBurst .7s ease-out both}
+.tc-pulse{animation:tcPulse .8s ease-in-out infinite}
+.tc-beam{animation:tcBeam .5s ease-in-out infinite}
+.tc-btn:hover{filter:brightness(1.08)}
+.tc-btn:active{transform:skewX(-12deg) scale(.97)}
+.tc-btn:focus-visible{outline:3px solid #06140E;outline-offset:3px}
+@media (prefers-reduced-motion: reduce){
+.tc-idle,.tc-band,.tc-slam,.tc-shake,.tc-up1,.tc-up2,.tc-up3,.tc-burst,.tc-pulse,.tc-beam,.tc-shadowFly{animation:none}
+.tc-flipH{animation:none;transform:rotateX(0deg)}
+.tc-flipT{animation:none;transform:rotateX(180deg)}
+}
+</style>
+<style>body{display:flex;align-items:center;justify-content:center;min-height:100vh}</style>
+</head>
+<body>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #F4F7F2; font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; color: #06140E">
+
+<div aria-hidden="true" style="position: absolute; inset: 0; background: repeating-linear-gradient(102deg, rgba(27,138,75,0.09) 0px, rgba(27,138,75,0.09) 44px, rgba(27,138,75,0) 44px, rgba(27,138,75,0) 88px)"></div>
+<div aria-hidden="true" style="position: absolute; inset: 0; background: radial-gradient(70% 38% at 50% 48%, rgba(217,245,166,0.95) 0%, rgba(217,245,166,0) 100%)"></div>
+<svg aria-hidden="true" viewBox="0 0 390 844" style="position: absolute; inset: 0; width: 390px; height: 844px">
+<g fill="none" stroke="#1B8A4B" stroke-opacity="0.45" stroke-width="2">
+<line x1="0" y1="400" x2="390" y2="400"></line>
+<circle cx="195" cy="400" r="128"></circle>
+</g>
+<circle cx="195" cy="400" r="5" fill="#1B8A4B" fill-opacity="0.6"></circle>
+</svg>
+
+<div data-when="isFlipping" style="display: contents">
+<div aria-hidden="true" class="tc-beam" style="position: absolute; left: 0; right: 0; top: 0; height: 520px; background: radial-gradient(60% 50% at 50% 30%, rgba(198,255,61,0.40), rgba(198,255,61,0) 70%)"></div>
+</div>
+
+<div data-when="isResult" style="display: contents">
+<div aria-hidden="true" style="position: absolute; left: -60px; top: 352px; width: 510px; height: 96px; transform: rotate(-12deg); overflow: hidden">
+<div class="tc-band" style="width: 100%; height: 100%; background: #C6FF3D; clip-path: polygon(24px 0, 100% 0, calc(100% - 24px) 100%, 0 100%); box-shadow: 0 0 40px rgba(198,255,61,0.5)"></div>
+</div>
+<div aria-hidden="true" class="tc-burst" style="position: absolute; left: 75px; top: 280px; width: 240px; height: 240px; border-radius: 50%; border: 3px solid #1B8A4B"></div>
+</div>
+
+<div style="position: absolute; left: 24px; right: 24px; top: 60px; display: flex; flex-direction: column; gap: 6px">
+<span style="font-weight: 800; font-style: italic; font-size: 13px; letter-spacing: 0.3em; color: #0F6B3A">MATCH 12 · BOX CRICKET</span>
+<h1 style="margin: 0; font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: 60px; line-height: 0.95; color: #06140E"><span style="display: block; transform: skewX(-12deg)">THE TOSS</span></h1>
+<div style="display: flex; align-items: center; gap: 12px; margin-top: 8px">
+<span style="font-weight: 900; font-style: italic; font-size: 20px; letter-spacing: 0.06em">STRIKERS XI</span>
+<span style="font-family: Anton, Impact, sans-serif; font-size: 16px; color: #06140E; background: #C6FF3D; padding: 2px 8px; transform: skewX(-12deg)">VS</span>
+<span style="font-weight: 900; font-style: italic; font-size: 20px; letter-spacing: 0.06em">ROYAL XI</span>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; top: 316px; height: 168px; display: flex; justify-content: center; perspective: 900px; z-index: 2">
+<div id="shadow" aria-hidden="true" style="position: absolute; left: 131px; top: 184px; width: 128px; height: 16px; border-radius: 50%; background: rgba(6,20,14,0.28); filter: blur(4px)"></div>
+<div id="wrap" class="tc-idle" style="width: 168px; height: 168px; transform-style: preserve-3d">
+<div id="coin" class="tc-coin" role="img" aria-label="TurfArena coin" style="position: relative; width: 168px; height: 168px">
+<div style="position: absolute; inset: 0; border-radius: 50%; box-sizing: border-box; border: 6px solid #C6FF3D; background: radial-gradient(circle at 35% 28%, #24543F 0%, #0B2A1C 55%, #06140E 100%); box-shadow: 0 0 34px rgba(198,255,61,0.35), inset 0 0 0 7px #06140E, inset 0 0 0 9px rgba(198,255,61,0.55); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; backface-visibility: hidden; -webkit-backface-visibility: hidden">
+<img src="../ta-mark.png" alt="" style="width: 96px; height: 52px; display: block">
+<span style="font-family: Anton, Impact, sans-serif; font-size: 15px; letter-spacing: 0.24em; color: #C6FF3D; padding-left: 0.24em">HEADS</span>
+</div>
+<div style="position: absolute; inset: 0; border-radius: 50%; box-sizing: border-box; border: 6px solid #06140E; background: radial-gradient(circle at 35% 28%, #EEFFAE 0%, #C6FF3D 45%, #92D62A 100%); box-shadow: 0 0 34px rgba(198,255,61,0.45), inset 0 0 0 7px #C6FF3D, inset 0 0 0 9px rgba(6,20,14,0.5); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; transform: rotateX(180deg); backface-visibility: hidden; -webkit-backface-visibility: hidden">
+<svg aria-hidden="true" viewBox="0 0 64 60" style="width: 62px; height: 58px; display: block">
+<g fill="#06140E">
+<rect x="12" y="14" width="8" height="44" rx="2.5"></rect>
+<rect x="28" y="14" width="8" height="44" rx="2.5"></rect>
+<rect x="44" y="14" width="8" height="44" rx="2.5"></rect>
+<rect x="10" y="6" width="22" height="5" rx="2.5"></rect>
+<rect x="32" y="6" width="22" height="5" rx="2.5"></rect>
+</g>
+</svg>
+<span style="font-family: Anton, Impact, sans-serif; font-size: 15px; letter-spacing: 0.24em; color: #06140E; padding-left: 0.24em">TAILS</span>
+</div>
+</div>
+</div>
+</div>
+
+<div data-when="isIdle" style="display: contents">
+<div style="position: absolute; left: 32px; right: 32px; top: 560px; display: flex; flex-direction: column; align-items: center; gap: 14px">
+<span style="font-weight: 800; font-style: italic; font-size: 14px; letter-spacing: 0.28em; color: rgba(6,20,14,0.65)">STRIKERS XI CALL</span>
+<div style="display: flex; gap: 14px">
+<button type="button" class="tc-btn" id="chipH" aria-pressed="true">HEADS</button>
+<button type="button" class="tc-btn" id="chipT" aria-pressed="false">TAILS</button>
+</div>
+</div>
+<div style="position: absolute; left: 32px; right: 32px; bottom: 64px">
+<button type="button" class="tc-btn" id="flip" style="width: 100%; height: 66px; border: none; background: #06140E; color: #C6FF3D; transform: skewX(-12deg); box-shadow: 0 12px 28px rgba(6,20,14,0.22); cursor: pointer; font-family: Anton, Impact, sans-serif; font-size: 28px; letter-spacing: 0.08em">FLIP THE COIN</button>
+</div>
+</div>
+
+<div data-when="isFlipping" style="display: contents">
+<div style="position: absolute; left: 0; right: 0; top: 600px; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<span class="tc-pulse" style="font-family: Anton, Impact, sans-serif; font-size: 34px; letter-spacing: 0.08em; color: #06140E; transform: skewX(-12deg); display: block">IN THE AIR…</span>
+<span style="font-weight: 800; font-style: italic; font-size: 15px; letter-spacing: 0.2em; color: rgba(6,20,14,0.62)">STRIKERS XI CALLED <span id="callWord">HEADS</span></span>
+</div>
+</div>
+
+<div data-when="isResult" style="display: contents">
+<div class="tc-shake" style="position: absolute; left: 0; right: 0; top: 536px; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<h2 class="tc-slam" style="margin: 0; font-family: Anton, Impact, sans-serif; font-weight: 400; font-size: 96px; line-height: 0.9; color: #0F6B3A"><span style="display: block; transform: skewX(-12deg)"><span id="sideWord">HEADS</span>!</span></h2>
+<p class="tc-up1" style="margin: 0; font-weight: 900; font-style: italic; font-size: 22px; letter-spacing: 0.08em; color: #06140E"><span id="winner">STRIKERS XI</span> WIN THE TOSS</p>
+</div>
+<div data-when="undecided" style="display: contents">
+<div class="tc-up2" style="position: absolute; left: 32px; right: 32px; top: 690px; display: flex; gap: 14px">
+<button type="button" class="tc-btn" id="bat" style="flex: 1 1 0; height: 58px; border: none; background: #06140E; color: #C6FF3D; transform: skewX(-12deg); cursor: pointer; font-family: Anton, Impact, sans-serif; font-size: 24px; letter-spacing: 0.08em">BAT FIRST</button>
+<button type="button" class="tc-btn" id="bowl" style="flex: 1 1 0; height: 58px; border: 2px solid #06140E; background: #FFFFFF; color: #06140E; transform: skewX(-12deg); cursor: pointer; font-family: Anton, Impact, sans-serif; font-size: 24px; letter-spacing: 0.08em">BOWL FIRST</button>
+</div>
+</div>
+<div data-when="decided" style="display: contents">
+<div class="tc-up1" style="position: absolute; left: 32px; right: 32px; top: 690px; height: 58px; display: flex; align-items: center; justify-content: center; gap: 12px; background: #C6FF3D; color: #06140E; transform: skewX(-12deg)">
+<span style="font-family: Anton, Impact, sans-serif; font-size: 22px; letter-spacing: 0.06em"><span id="decision"></span></span>
+</div>
+</div>
+<div class="tc-up3" style="position: absolute; left: 0; right: 0; bottom: 34px; display: flex; justify-content: center">
+<button type="button" id="reset" style="min-height: 44px; padding: 0 16px; border: none; background: transparent; color: rgba(6,20,14,0.7); cursor: pointer; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-style: italic; font-size: 15px; letter-spacing: 0.24em; text-decoration: underline; text-underline-offset: 4px">FLIP AGAIN</button>
+</div>
+</div>
+
+</div>
+<script>
+(function(){
+  var TEAM_A='STRIKERS XI', TEAM_B='ROYAL XI';
+  var st={phase:'idle', call:'H', side:'H', decision:null}, timer=null;
+  var $=function(id){return document.getElementById(id);};
+  var CHIP='width:136px;height:52px;cursor:pointer;transform:skewX(-12deg);font-family:Anton,Impact,sans-serif;font-size:22px;letter-spacing:.1em;';
+  var ON=CHIP+'border:none;background:#06140E;color:#C6FF3D;box-shadow:0 8px 20px rgba(6,20,14,.2)';
+  var OFF=CHIP+'border:2px solid rgba(6,20,14,.2);background:#FFFFFF;color:#06140E';
+  function render(){
+    var p=st.phase, winner=st.call===st.side?TEAM_A:TEAM_B;
+    var show={isIdle:p==='idle',isFlipping:p==='flipping',isResult:p==='result',undecided:p==='result'&&!st.decision,decided:p==='result'&&!!st.decision};
+    document.querySelectorAll('[data-when]').forEach(function(el){el.style.display=show[el.dataset.when]?'contents':'none';});
+    var c='tc-coin';
+    if(p==='flipping') c+=st.side==='H'?' tc-flipH':' tc-flipT';
+    if(p==='result') c+=st.side==='H'?' tc-landH':' tc-landT';
+    $('coin').className=c;
+    $('coin').setAttribute('aria-label', p==='result'?(st.side==='H'?'Coin landed heads':'Coin landed tails'):'TurfArena coin');
+    $('wrap').className=p==='idle'?'tc-idle':'';
+    $('shadow').className=p==='flipping'?'tc-shadowFly':'';
+    $('chipH').style.cssText=st.call==='H'?ON:OFF; $('chipT').style.cssText=st.call==='T'?ON:OFF;
+    $('chipH').setAttribute('aria-pressed',st.call==='H'); $('chipT').setAttribute('aria-pressed',st.call==='T');
+    $('callWord').textContent=st.call==='H'?'HEADS':'TAILS';
+    $('sideWord').textContent=st.side==='H'?'HEADS':'TAILS';
+    $('winner').textContent=winner;
+    $('decision').textContent=st.decision?winner+' WILL '+st.decision+' FIRST':'';
+  }
+  function set(o){for(var k in o)st[k]=o[k];render();}
+  $('chipH').onclick=function(){set({call:'H'});};
+  $('chipT').onclick=function(){set({call:'T'});};
+  $('flip').onclick=function(){clearTimeout(timer);set({phase:'flipping',side:Math.random()<.5?'H':'T',decision:null});timer=setTimeout(function(){set({phase:'result'});},1650);};
+  $('bat').onclick=function(){set({decision:'BAT'});};
+  $('bowl').onclick=function(){set({decision:'BOWL'});};
+  $('reset').onclick=function(){clearTimeout(timer);set({phase:'idle',decision:null});};
+  render();
+})();
+</script>
+</body>
+</html>

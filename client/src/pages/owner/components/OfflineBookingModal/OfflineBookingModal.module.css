@@ -76,6 +76,12 @@
   gap: 0.5rem;
 }
 
+.inputGroup small {
+  color: #94A3B8;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
 .fullWidth {
   grid-column: 1 / -1;
 }
@@ -301,4 +307,94 @@
 
 :global([data-theme='light']) .submitBtn:hover {
   background: #146C3B;
+}
+
+@media (max-width: 600px) {
+  .modalOverlay {
+    align-items: flex-end;
+    padding: 0.5rem;
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+
+  .modalContent {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: calc(100dvh - 1rem);
+    border-radius: 16px;
+  }
+
+  .modalHeader {
+    flex: 0 0 auto;
+    padding: 1rem;
+  }
+
+  .modalHeader h2 {
+    font-size: 1.1rem;
+  }
+
+  .formContainer {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1rem;
+  }
+
+  .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9rem;
+  }
+
+  .inputGroup input,
+  .inputGroup select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .errorAlert {
+    flex: 0 0 auto;
+    margin: 0.75rem 1rem 0;
+  }
+
+  .modalFooter {
+    position: sticky;
+    bottom: 0;
+    padding: 0.75rem 0 0;
+    background: #0F172A;
+    gap: 0.6rem;
+  }
+
+  .cancelBtn,
+  .submitBtn {
+    flex: 1;
+    min-height: 44px;
+    padding: 0.7rem 0.5rem;
+    font-size: 0.8rem;
+  }
+}
+
+/* Inputs with a leading icon: leave room for it (the icon is positioned over the input). */
+.inputWrapper input {
+  padding-left: 2.75rem;
+}
+
+.inputWrapper svg {
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* The footer sits inside the padded form; stretch it to the dialog's edges. */
+.formContainer > .modalFooter {
+  margin: 2rem -2rem -2rem;
+}
+
+.headerHint {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+  color: #64748B;
+}
+
+@media (max-width: 600px) {
+  .formContainer > .modalFooter {
+    margin: 1.25rem 0 0;
+  }
 }

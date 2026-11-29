@@ -1,6 +1,7 @@
 import { ZodError } from 'zod';
+import fs from 'node:fs';
 
-export const validateRequest = (schema) => (req, res, next) => {
+export const validateRequest = (schema) => async (req, res, next) => {
   try {
     const parsed = schema.parse({
       body: req.body,
@@ -15,6 +16,9 @@ export const validateRequest = (schema) => (req, res, next) => {
     next();
   } catch (error) {
     if (error instanceof ZodError) {
+      if (req.files?.length) {
+        await Promise.all(req.files.map((file) => fs.promises.rm(file.path, { force: true }).catch(() => {})));
+      }
       const issues = error.issues || [];
       const errors = issues.map((err) => ({
         field: err.path.join('.'),
