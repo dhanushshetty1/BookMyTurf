@@ -4,19 +4,41 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": {
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+      }
+    },
     "simulator": {
       "distribution": "internal",
-      "ios": { "simulator": true },
-      "env": { "EXPO_PUBLIC_API_URL": "http://localhost:5000/api" }
+      "ios": {
+        "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://localhost:5000/api",
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true"
+      }
     },
     "preview": {
       "distribution": "internal",
-      "ios": { "resourceClass": "m-medium" },
-      "env": { "EXPO_PUBLIC_API_URL": "https://api.turfarena.co.in/api" }
+      "ios": {
+        "resourceClass": "m-medium"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.turfarena.co.in/api",
+        "SENTRY_ALLOW_FAILURE": "true"
+      },
+      "channel": "preview"
     },
     "production": {
       "autoIncrement": true,
-      "env": { "EXPO_PUBLIC_API_URL": "https://api.turfarena.co.in/api" }
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.turfarena.co.in/api",
+        "SENTRY_ALLOW_FAILURE": "true"
+      },
+      "channel": "production"
     }
   },
   "submit": {

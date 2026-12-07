@@ -21,6 +21,11 @@ export function parseRecord(raw: string | null): ScoredMatch | null {
   if (!raw) return null;
   let data: unknown;
   try { data = JSON.parse(raw); } catch { return null; }
+  return toRecord(data);
+}
+
+/** A match from outside this phone (e.g. the server's live copy), checked the same way. */
+export function toRecord(data: unknown): ScoredMatch | null {
   if (!isObject(data) || data.version !== RECORD_VERSION) return null;
   const ok = isString(data.id)
     && isObject(data.teamNames) && isString(data.teamNames.Warriors) && isString(data.teamNames.Hustlers)

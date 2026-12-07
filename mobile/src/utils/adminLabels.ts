@@ -39,12 +39,3 @@ export function ago(iso: string, now: number): string {
   const days = Math.round(minutes / (24 * 60));
   return `${days} day${days === 1 ? '' : 's'} ago`;
 }
-
-/** What is wrong with a typed platform setting value, or null when it is fine. */
-export function settingProblem(raw: string, s: { min: number; max: number; step: number }): string | null {
-  const value = Number(raw.trim());
-  if (raw.trim() === '' || !Number.isFinite(value)) return 'Enter a number.';
-  if (value < s.min || value > s.max) return `Between ${s.min} and ${s.max}.`;
-  if (s.step >= 1 && !Number.isInteger(value)) return 'Whole numbers only.';
-  return null;
-}

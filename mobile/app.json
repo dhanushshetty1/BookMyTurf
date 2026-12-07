@@ -45,6 +45,14 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "TurfArena uses the camera to scan players' entry passes at the gate.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "TurfArena needs your photos to upload turf and court images.",
@@ -71,8 +79,17 @@
         {
           "calendarPermission": "TurfArena adds your booked games to your calendar."
         }
-      ]
+      ],
+      "expo-updates",
+      "@sentry/react-native/expo"
     ],
-    "scheme": "turfarena"
+    "scheme": "turfarena",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

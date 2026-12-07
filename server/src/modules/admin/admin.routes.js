@@ -4,6 +4,10 @@ import * as adminService from './admin.service.js';
 import { withAdminLog } from './admin-activity.js';
 import { isValidPhone, normalizePhone } from '../../core/utils/phone.js';
 import * as ownerOnboardingService from '../owner-onboarding/owner-onboarding.service.js';
+import * as offerService from '../offer/offer.service.js';
+import { validateRequest } from '../../core/middlewares/validation.middleware.js';
+import { createOfferSchema, offerStatusSchema, updateOfferSchema } from '../offer/offer.validation.js';
+import { assistantOverview } from '../chat/chat.stats.js';
 
 // Admin dashboard API. Staff admins (ADMIN) can read everything and cancel bookings;
 // every other change is for the super admin only, and each change is written to the activity log.
@@ -51,7 +55,11 @@ router.get('/turfs/:id', handle((req) => adminService.getTurf(req.params.id)));
 router.get('/bookings', handle((req) => adminService.listBookings(listQuery(req.query))));
 router.get('/payments', handle((req) => adminService.listPayments(listQuery(req.query))));
 router.get('/settings', handle(() => adminService.getSettings()));
+router.get('/offers', handle((req) => offerService.adminListOffers(listQuery(req.query))));
+router.get('/offer-rules', handle(() => offerService.getOwnerRulesView()));
+router.get('/refund-policy', handle(() => offerService.getRefundPolicyView()));
 router.get('/activity', authorizeSuperAdmin, handle((req) => adminService.listActivity(listQuery(req.query))));
+router.get('/assistant', authorizeSuperAdmin, handle(() => assistantOverview()));
 router.get('/owner-applications', authorizeSuperAdmin, handle((req) => ownerOnboardingService.listOwnerApplications(listQuery(req.query))));
 
 // Bookings (staff admins too)
@@ -80,6 +88,13 @@ router.post('/refunds/:id/settle', authorizeSuperAdmin, handle((req) => adminSer
 
 // Platform rules
 router.patch('/settings', authorizeSuperAdmin, handle((req) => adminService.updateSettings(req.user.id, req.body?.values)));
+
+// Offers, what owners may offer, and refund steps
+router.post('/offers', authorizeSuperAdmin, validateRequest(createOfferSchema), handle((req) => offerService.createPlatformOffer(req.user.id, req.body), 201));
+router.put('/offers/:id', authorizeSuperAdmin, validateRequest(updateOfferSchema), handle((req) => offerService.updatePlatformOffer(req.user.id, req.params.id, req.body)));
+router.post('/offers/:id/status', authorizeSuperAdmin, validateRequest(offerStatusSchema), handle((req) => offerService.setOfferStatusByAdmin(req.user.id, req.params.id, req.body.action)));
+router.put('/offer-rules', authorizeSuperAdmin, handle((req) => offerService.saveOwnerRules(req.user.id, req.body?.rules)));
+router.put('/refund-policy', authorizeSuperAdmin, handle((req) => offerService.saveRefundPolicy(req.user.id, req.body?.steps)));
 
 // Owner requests
 router.post('/owner-applications/:id/invite', authorizeSuperAdmin, handle((req) => withAdminLog(req.user.id, (result) => ({

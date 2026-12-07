@@ -6,18 +6,29 @@ import { turfService } from '../../services/turfService';
 import { cssImageUrl, venueCoverPath } from '../../utils/imageUrl';
 import styles from './Turfs.module.css';
 import { groupCourts } from '../../utils/courtSets';
+import OfferTag from '../../components/offers/OfferTag';
+import PlatformOfferBanner from '../../components/offers/PlatformOfferBanner';
+import type { Court, Slot, Turf } from '../../types/venue';
 
 const SPORT_FILTERS = ['All', 'Cricket', 'Football', 'Tennis', 'Pickleball', 'Badminton'];
 
 const normalizeSport = (value: string) => value.toLowerCase().replace(/\s+/g, '');
+/** The sport filter for a `?sport=` value (e.g. FOOTBALL from the assistant), or All. */
+const sportFromUrl = (value: string | null) => SPORT_FILTERS.find((sport) => value && normalizeSport(sport) === normalizeSport(value)) || 'All';
 
 const Turfs: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const [turfs, setTurfs] = useState<any[]>([]);
+  const [turfs, setTurfs] = useState<Turf[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [activeSport, setActiveSport] = useState('All');
+  const [activeSport, setActiveSport] = useState(() => sportFromUrl(searchParams.get('sport')));
   const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '');
+  // A link (e.g. the assistant's "See venues" button) can change the filters while this page is open.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the URL is the source of these filters when it changes
+    setSearchTerm(searchParams.get('search') || '');
+    setActiveSport(sportFromUrl(searchParams.get('sport')));
+  }, [searchParams]);
   const [viewMode, setViewMode] = useState<'list' | 'cards'>('list');
   const [currentTime, setCurrentTime] = useState(0);
   const navigate = useNavigate();
@@ -55,8 +66,8 @@ const Turfs: React.FC = () => {
 
   const courtRows = useMemo(() => {
     return turfs.flatMap((turf) => {
-      const activeCourts = turf.courts?.filter((court: any) => court.status === 'ACTIVE') || [];
-      const courtRow = (court: any, extra: Record<string, unknown> = {}) => ({
+      const activeCourts = turf.courts?.filter((court) => court.status === 'ACTIVE') || [];
+      const courtRow = (court: Court, extra: Partial<{ id: string; courtName: string; slots: Slot[]; openSlotCount: number | null }> = {}) => ({
         id: `${turf.id}-${court.id}`,
         turfId: turf.id,
         courtId: court.id,
@@ -73,18 +84,19 @@ const Turfs: React.FC = () => {
         facilities: turf.facilities || [],
         slots: court.slots || [],
         openSlotCount: typeof court.openSlotCount === 'number' ? court.openSlotCount : null,
+        offers: turf.offers || [],
         ...extra,
       });
 
       // A court set (many identical tennis / pickleball / badminton courts) is one row; its link opens the set.
-      return groupCourts<any>(activeCourts, turf.courtSets).map((entry) => {
+      return groupCourts(activeCourts, turf.courtSets).map((entry) => {
         if (entry.kind === 'court') return courtRow(entry.court);
-        const counts = entry.courts.map((court: any) => court.openSlotCount);
+        const counts = entry.courts.map((court) => court.openSlotCount);
         return courtRow(entry.courts[0], {
           id: `${turf.id}-${entry.key}`,
           courtName: `${entry.set.name} · ${entry.courts.length} court${entry.courts.length === 1 ? '' : 's'}`,
-          slots: entry.courts.flatMap((court: any) => court.slots || []),
-          openSlotCount: counts.every((n: unknown) => typeof n === 'number') ? counts.reduce((a: number, b: number) => a + b, 0) : null,
+          slots: entry.courts.flatMap((court) => court.slots || []),
+          openSlotCount: counts.every((n): n is number => typeof n === 'number') ? counts.reduce<number>((a, b) => a + (b ?? 0), 0) : null,
         });
       });
     });
@@ -100,7 +112,7 @@ const Turfs: React.FC = () => {
   const availableSlots = filteredRows.reduce((total, row) => {
     // The list sends the count with only the next few slots; counting is the fallback.
     if (row.openSlotCount !== null) return total + row.openSlotCount;
-    return total + row.slots.filter((slot: any) =>
+    return total + row.slots.filter((slot) =>
       (slot.status === 'AVAILABLE' || (slot.status === 'PARTIALLY_BOOKED' && row.allowHalfCourtBooking)) &&
       new Date(slot.startTimeUTC).getTime() > currentTime
     ).length;
@@ -138,6 +150,8 @@ const Turfs: React.FC = () => {
             <button type="button" className={viewMode === 'cards' ? styles.modeActive : ''} title="Card view" aria-label="Card view" aria-pressed={viewMode === 'cards'} onClick={() => setViewMode('cards')}><Grid2X2 size={18} /></button>
           </div>
         </section>
+
+        <PlatformOfferBanner className={styles.offerBanner} />
 
         <section className={styles.toolbar}>
           <div className={styles.searchBox}>
@@ -206,6 +220,7 @@ const Turfs: React.FC = () => {
                         {row.turfName}
                       </Link>
                       <span className={styles.courtName}>{row.courtName}</span>
+                      <span className={styles.offerLine}><OfferTag offers={row.offers} sport={row.sport} /></span>
                     </div>
                   </div>
 

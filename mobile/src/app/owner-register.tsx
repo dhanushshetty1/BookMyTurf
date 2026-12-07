@@ -8,8 +8,12 @@ import { useTheme } from '../components/ui/useTheme';
 import { ownerOnboardingService } from '../services';
 import { apiErrorMessage } from '../services/api';
 import { loginSuccess, useAppDispatch } from '../store';
+import { ApplicationMoment } from '../components/owner/ApplicationMoment';
 
-type Invitation = { name: string; email: string; phone: string; turfName: string; turfLocation: string; requiresPassword: boolean };
+type Invitation = {
+  id: string; name: string; email: string; phone: string; turfName: string; turfLocation: string; requiresPassword: boolean;
+  createdAt: string; invitedAt: string | null;
+};
 
 /**
  * Owner invitation. Opens from a deep link (turfarena://owner-register?token=...)
@@ -28,6 +32,8 @@ export default function OwnerRegisterScreen() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(Boolean(params.token));
   const [submitting, setSubmitting] = useState(false);
+  // "You're in" (design 38) opens over the form when the invitation checks out.
+  const [welcomed, setWelcomed] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -107,6 +113,14 @@ export default function OwnerRegisterScreen() {
           </>
         ) : null}
       </View>
+      {invitation && !welcomed ? (
+        <ApplicationMoment
+          application={{ ...invitation, status: 'INVITED', reviewNote: null, updatedAt: invitation.invitedAt || invitation.createdAt, completedAt: null }}
+          onClose={() => setWelcomed(true)}
+          primary={{ label: 'Finish registration', icon: ArrowRight, onPress: () => setWelcomed(true) }}
+          secondary={[{ label: "I'll do it later", onPress: () => { setWelcomed(true); if (router.canGoBack()) router.back(); else router.replace('/'); } }]}
+        />
+      ) : null}
     </Screen>
   );
 }

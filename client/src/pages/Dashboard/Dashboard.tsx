@@ -1,30 +1,64 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../../store';
-import { Navigate, Link, useNavigate } from 'react-router-dom';
-import { bookingService } from '../../services/bookingService';
+import { Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
+import { bookingService, type PlayerBooking } from '../../services/bookingService';
 import { apiErrorMessage } from '../../utils/apiError';
-import { AlertCircle, CalendarDays, Clock, RefreshCw, XCircle, ChevronRight, TicketCheck, Trophy } from 'lucide-react';
+import { AlertCircle, CalendarDays, Clock, RefreshCw, XCircle, ChevronRight, TicketCheck, TicketPercent, Trophy } from 'lucide-react';
+import { rupees } from '../../utils/money';
 import LoadingScreen from '../../components/common/LoadingScreen';
 import styles from './Dashboard.module.css';
 import { formatTime } from '../../utils/formatTime';
 import { formatDate } from '../../utils/formatDate';
 import BookingDetailsModal from '../../components/booking/BookingDetailsModal/BookingDetailsModal';
+import { useCancelPreview } from '../../hooks/useCancelPreview';
+import { refundLine } from '../../utils/refunds';
+import RescheduleModal from '../../components/booking/RescheduleModal/RescheduleModal';
+import { CalledOffMoment, CancelledMoment, CheckedInMoment, GateOpenMoment, MovedMoment, RefundMoment } from '../../components/booking/moments/BookingMoments';
+import { bookingRowStatus, calledOffByVenue, gateOpenBooking, gateOpenKey, isSingleTime, refundOf } from '../../utils/bookingMoments';
+import { openChat } from '../../features/chat/openChat';
+
+type ApiBooking = PlayerBooking;
+type PassData = React.ComponentProps<typeof BookingDetailsModal>['bookingData'];
+
+/** Where the website remembers which games' "Gate's open" it has shown. */
+const GATE_SHOWN_KEY = 'turfarena.gateOpenShown';
 
 const Dashboard: React.FC = () => {
   const { user, isAuthenticated } = useSelector((state: RootState) => state.auth);
-  const [bookings, setBookings] = useState<any[]>([]);
+  const [bookings, setBookings] = useState<ApiBooking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [bookingAction, setBookingAction] = useState<{ booking: any; type: 'cancel' | 'reschedule' } | null>(null);
+  const [bookingAction, setBookingAction] = useState<{ booking: ApiBooking; type: 'cancel' | 'reschedule' } | null>(null);
   const [isUpdatingBooking, setIsUpdatingBooking] = useState(false);
   const [bookingActionError, setBookingActionError] = useState('');
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-  const [detailData, setDetailData] = useState<any>(null);
+  const [detailData, setDetailData] = useState<PassData>(null);
   const [currentTime, setCurrentTime] = useState(0);
+  // A full-screen moment: checked in at the gate, rescheduled, called off by the venue, or cancelled with a refund.
+  const [moment, setMoment] = useState<
+    | { kind: 'checkedIn' | 'moved' | 'calledOff'; booking: ApiBooking }
+    | { kind: 'cancelled' | 'refund'; booking: ApiBooking; fallback: { paid: number; refund: number } | null }
+    | null
+  >(null);
+  // "Gate's open" shows once per game: the games it has shown, kept in this browser.
+  const [gateShown, setGateShown] = useState<string[]>(() => {
+    try {
+      const list = JSON.parse(localStorage.getItem(GATE_SHOWN_KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  });
+  // The booking being rescheduled to another time.
+  const [moveFor, setMoveFor] = useState<ApiBooking | null>(null);
   const actionDialogRef = useRef<HTMLDivElement>(null);
   const confirmActionRef = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
+  const location = useLocation();
+  // How much comes back if the open booking is cancelled now (by the platform's refund steps).
+  const cancelPreview = useCancelPreview(bookingAction?.booking.id ?? null);
+  const refundNote = refundLine(cancelPreview);
 
   useEffect(() => {
     const initialTime = window.setTimeout(() => setCurrentTime(Date.now()), 0);
@@ -100,6 +134,9 @@ const Dashboard: React.FC = () => {
     setBookingActionError('');
     try {
       await bookingService.cancelMyBooking(bookingId);
+      // What comes back, from the preview, until the list catches up with the refund.
+      const fallback = cancelPreview?.canCancel ? { paid: cancelPreview.paid ?? 0, refund: cancelPreview.refundAmount ?? 0 } : null;
+      if (!isRescheduling && bookingAction) setMoment({ kind: 'cancelled', booking: { ...bookingAction.booking, bookingStatus: 'CANCELLED', cancelledBy: 'PLAYER' }, fallback });
       if (isRescheduling && bookingAction) {
         const turfId = bookingAction.booking.turfId || bookingAction.booking.turf?.id;
         const courtId = bookingAction.booking.courtId || bookingAction.booking.court?.id;
@@ -117,20 +154,76 @@ const Dashboard: React.FC = () => {
     }
   };
 
-  const handleShowDetails = (booking: any) => {
+  // A called-off game and a cancellation with a refund open as their moment; the rest as the pass.
+  const handleShowDetails = (booking: ApiBooking) => {
+    if (calledOffByVenue(booking)) { setMoment({ kind: 'calledOff', booking }); return; }
+    if (booking.bookingStatus === 'CANCELLED' && refundOf(booking).refund > 0) { setMoment({ kind: 'refund', booking, fallback: null }); return; }
+    openPass(booking);
+  };
+
+  const openPass = (booking: ApiBooking) => {
     setDetailData({
       booking,
       turfName: booking.turf?.name || 'Turf booking',
       courtName: booking.court?.name || 'Court',
       location: booking.turf?.location,
-      mapsUrl: booking.turf?.googleMapsUrl,
+      mapsUrl: booking.turf?.googleMapsUrl ?? undefined,
       date: booking.slot.startTimeUTC,
       timeRange: `${formatTime(booking.slot.startTimeUTC)} - ${formatTime(booking.slot.endTimeUTC)}`,
       amount: booking.totalAmount,
       bookingType: booking.bookingType,
+      saved: booking.discountAmount > 0 ? { amount: booking.discountAmount, title: booking.bookingGroup?.offerTitle } : null,
     });
     setIsDetailModalOpen(true);
   };
+
+  // A single time reschedules for free; a booking of several times is still cancelled and booked again.
+  const askReschedule = (booking: ApiBooking) => {
+    setBookingActionError('');
+    if (isSingleTime(booking, bookings)) setMoveFor(booking);
+    else setBookingAction({ booking, type: 'reschedule' });
+  };
+
+  // The moment's booking as the list has it now (a refund shows up after the cancel).
+  const momentBooking = moment ? bookings.find((b) => b.id === moment.booking.id) ?? moment.booking : null;
+  const openHelp = () => { setMoment(null); openChat(); };
+
+  // Check-in has opened for the next game: say so once (nothing else open on top).
+  const gateOpen = !moment && !isDetailModalOpen && !bookingAction && !moveFor && currentTime
+    ? gateOpenBooking(bookings, currentTime, gateShown)
+    : null;
+  const gateKey = gateOpen ? gateOpenKey(gateOpen) : null;
+  useEffect(() => {
+    if (!gateKey) return;
+    try { localStorage.setItem(GATE_SHOWN_KEY, JSON.stringify([...gateShown, gateKey].slice(-30))); } catch { /* private mode */ }
+  }, [gateKey, gateShown]);
+  const closeGate = () => { if (gateKey) setGateShown((list) => [...list, gateKey].slice(-30)); };
+
+  const bookAgain = (booking: ApiBooking) => {
+    setMoment(null);
+    const turfId = booking.turfId || booking.turf?.id;
+    const courtId = booking.courtId || booking.court?.id;
+    navigate(turfId ? `/turfs/${turfId}${courtId ? `?courtId=${encodeURIComponent(courtId)}` : ''}` : '/turfs');
+  };
+
+  const inviteSquad = (booking: ApiBooking) => async () => {
+    const text = `Game at ${booking.turf?.name || 'TurfArena'}, ${formatDate(booking.slot?.startTimeUTC)} ${formatTime(booking.slot?.startTimeUTC)} · ${booking.court?.name || 'Court'}${booking.bookingCode ? `. Entry pass: ${booking.bookingCode}` : ''}${booking.turf?.googleMapsUrl ? ` ${booking.turf.googleMapsUrl}` : ''}`;
+    try {
+      if (navigator.share) await navigator.share({ title: `Game at ${booking.turf?.name || 'TurfArena'}`, text });
+      else await navigator.clipboard.writeText(text);
+    } catch { /* closed the share sheet */ }
+  };
+
+  // Opened with a booking to show (the assistant's "Open booking" button): show it once the list is in.
+  const openBookingId = (location.state as { openBookingId?: string } | null)?.openBookingId;
+  useEffect(() => {
+    if (!openBookingId || isLoading) return;
+    const wanted = bookings.find((b) => b.id === openBookingId);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- applies a one-time navigation request
+    if (wanted) handleShowDetails(wanted);
+    navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per request to open a booking
+  }, [openBookingId, isLoading, bookings]);
 
   if (!isAuthenticated) {
     return <Navigate to="/login" />;
@@ -225,16 +318,22 @@ const Dashboard: React.FC = () => {
                         <TicketCheck size={16} />
                         Booking code ready
                       </span>
+                      {booking.discountAmount > 0 && booking.bookingStatus !== 'CANCELLED' && (
+                        <span className={`${styles.metaItem} ${styles.savedMeta}`} title={booking.bookingGroup?.offerTitle || undefined}>
+                          <TicketPercent size={16} />
+                          Saved {rupees(booking.discountAmount)}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className={styles.bookingActions}>
                     <span className={`${styles.status} ${getStatusClass(booking.bookingStatus)}`}>
-                      {booking.bookingStatus}
+                      {bookingRowStatus(booking, currentTime > 0 && new Date(booking.slot?.endTimeUTC).getTime() > currentTime) || 'Confirmed'}
                     </span>
                     <div className={styles.iconButtons}>
                       {booking.bookingStatus !== 'CANCELLED' && currentTime > 0 && new Date(booking.slot?.startTimeUTC).getTime() >= currentTime && <>
                         <button
-                          onClick={() => { setBookingAction({ booking, type: 'reschedule' }); setBookingActionError(''); }}
+                          onClick={() => askReschedule(booking)}
                           className={styles.iconBtn}
                           title="Reschedule"
                           aria-label={`Reschedule ${booking.turf?.name || 'turf booking'}`}
@@ -279,6 +378,7 @@ const Dashboard: React.FC = () => {
                ? <>Your current booking at <strong>{bookingAction.booking.turf?.name || 'this turf'}</strong> will be cancelled. You can then choose a new date and time.</>
                : <>Are you sure you want to cancel your booking at <strong>{bookingAction.booking.turf?.name || 'this turf'}</strong>?</>}
              </p>
+             {refundNote && <p className={cancelPreview?.canCancel ? undefined : styles.actionError}><strong>{refundNote}</strong></p>}
              {bookingActionError && <p className={styles.actionError} role="alert">{bookingActionError}</p>}
              <div className={styles.modalActions}>
                <button
@@ -286,7 +386,7 @@ const Dashboard: React.FC = () => {
                  type="button"
                  className="btn-primary" 
                  style={{ width: '100%' }}
-                 disabled={isUpdatingBooking}
+                 disabled={isUpdatingBooking || cancelPreview?.canCancel === false}
                  onClick={() => handleCancelBooking(bookingAction.booking.id, bookingAction.type === 'reschedule')}
                >
                  {isUpdatingBooking ? 'Updating booking…' : bookingAction.type === 'reschedule' ? 'Cancel and pick a new slot' : 'Confirm cancellation'}
@@ -318,7 +418,47 @@ const Dashboard: React.FC = () => {
         isOpen={isDetailModalOpen}
         onClose={() => setIsDetailModalOpen(false)}
         bookingData={detailData}
+        onCheckedIn={(checkedInAt) => {
+          const opened = bookings.find((b) => b.id === detailData?.booking?.id);
+          setIsDetailModalOpen(false);
+          if (opened) setMoment({ kind: 'checkedIn', booking: { ...opened, checkedInAt } });
+          loadBookings();
+        }}
       />
+      {moveFor && (
+        <RescheduleModal
+          booking={moveFor}
+          onClose={() => setMoveFor(null)}
+          onMoved={(moved) => { setMoveFor(null); setMoment({ kind: 'moved', booking: moved }); loadBookings(); }}
+        />
+      )}
+      {gateOpen && (
+        <GateOpenMoment booking={gateOpen} onClose={closeGate} onShowPass={() => { closeGate(); openPass(gateOpen); }} />
+      )}
+      {moment?.kind === 'checkedIn' ? (
+        <CheckedInMoment booking={moment.booking} onClose={() => setMoment(null)} onInvite={inviteSquad(moment.booking)} />
+      ) : moment?.kind === 'moved' ? (
+        <MovedMoment booking={moment.booking} onClose={() => setMoment(null)} onViewPass={() => { const b = moment.booking; setMoment(null); openPass(b); }} onInvite={inviteSquad(moment.booking)} />
+      ) : moment?.kind === 'calledOff' && momentBooking ? (
+        <CalledOffMoment
+          booking={momentBooking}
+          onClose={() => setMoment(null)}
+          onBookAgain={() => bookAgain(momentBooking)}
+          onHelp={openHelp}
+          onTrack={() => setMoment({ kind: 'refund', booking: momentBooking, fallback: null })}
+        />
+      ) : moment?.kind === 'cancelled' && momentBooking ? (
+        <CancelledMoment
+          booking={momentBooking}
+          fallback={moment.fallback}
+          onClose={() => setMoment(null)}
+          onBookAgain={() => bookAgain(momentBooking)}
+          onTrack={() => setMoment({ kind: 'refund', booking: momentBooking, fallback: moment.fallback })}
+          onHelp={openHelp}
+        />
+      ) : moment?.kind === 'refund' && momentBooking ? (
+        <RefundMoment booking={momentBooking} fallback={moment.fallback} onClose={() => setMoment(null)} onBookAgain={() => bookAgain(momentBooking)} onHelp={openHelp} />
+      ) : null}
       </main>
     </div>
   );

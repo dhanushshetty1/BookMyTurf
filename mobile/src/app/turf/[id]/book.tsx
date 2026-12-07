@@ -11,8 +11,17 @@ import { CourtSetTimes, type AnyCourtPick } from '../../../components/turf/Court
 import { CourtPickerSheet } from '../../../components/turf/CourtPickerSheet';
 import { BookingBar, BOOKING_BAR_HEIGHT } from '../../../components/booking/BookingBar';
 import { CartSheet, type CartLine } from '../../../components/booking/CartSheet';
+import { CheckoutOffers, OffersSignInNote } from '../../../components/offers/CheckoutOffers';
+import { OfferStrip } from '../../../components/offers/OfferStrip';
+import { SlotOfferPrice } from '../../../components/offers/SlotOfferPrice';
+import { useVenueOffers } from '../../../components/offers/useVenueOffers';
+import { HappyHourNote } from '../../../components/offers/HappyHourNote';
+import { happyHourNotes } from '../../../services/offers';
+import { useCheckoutQuote } from '../../../utils/useCheckoutQuote';
+import type { BookingOrderItem } from '../../../services';
 import { BookingDetailsSheet, type BookingDetailsData } from '../../../components/booking/BookingDetailsSheet';
 import { RazorpayCheckout, type RazorpaySuccess } from '../../../components/booking/RazorpayCheckout';
+import { PaymentResult, type PaymentOutcome } from '../../../components/booking/PaymentResult';
 import { colors, fonts, radius, space, type, createStyles } from '../../../components/ui/theme';
 import { useTheme } from '../../../components/ui/useTheme';
 import { paymentService } from '../../../services';
@@ -21,7 +30,7 @@ import { haptics } from '../../../lib/haptics';
 import { apiErrorMessage } from '../../../services/api';
 import { CONFIG } from '../../../lib/config';
 import { useAppSelector } from '../../../store';
-import { formatDateLabel, formatTime, getHourInIndia, rupees, slotTimeRange, sportLabel, toIsoDateKey, todayIsoInIndia } from '../../../utils/format';
+import { dayKeyDate, dayKeyMonth, formatDateLabel, formatTime, getHourInIndia, rupees, slotTimeRange, sportLabel, toIsoDateKey, todayIsoInIndia } from '../../../utils/format';
 import { courtSetDetails, groupCourts, setDates, setScheduleDates, setTimesForDate, type CourtEntry } from '../../../utils/courtSets';
 import { useLiveAvailability } from '../../../lib/liveAvailability';
 import { askForGameReminders } from '../../../lib/reminders';
@@ -38,7 +47,7 @@ type SetEntry = Extract<CourtEntry<any>, { kind: 'set' }>;
 /** Times in order: a booking mixes "any court" picks and chosen courts, which the server returns in cart order. */
 const byStartTime = (a: any, b: any) => Date.parse(a.slot?.startTimeUTC) - Date.parse(b.slot?.startTimeUTC);
 
-const toSuccessData = (turf: any, group: any, amount: number, testPayment = false): BookingDetailsData => ({
+const toSuccessData = (turf: any, group: any, amount: number, offer: { title: string; discount: number } | null | undefined, testPayment = false): BookingDetailsData => ({
   bookings: [...(group?.bookings || [])].sort(byStartTime).map((booking: any) => ({
     booking,
     courtName: booking.court?.name,
@@ -52,6 +61,7 @@ const toSuccessData = (turf: any, group: any, amount: number, testPayment = fals
   location: turf.location,
   mapsUrl: turf.googleMapsUrl,
   amount,
+  saved: offer ? { amount: offer.discount, title: offer.title } : null,
   testPayment,
 });
 
@@ -69,7 +79,8 @@ const toSuccessData = (turf: any, group: any, amount: number, testPayment = fals
  */
 export default function BookScreen() {
   useTheme();
-  const { id, courtId: requestedCourtId, at: requestedTime } = useLocalSearchParams<{ id: string; courtId?: string; at?: string }>();
+  // `at` is a time of day ("Book again"); the assistant's buttons send an exact `slotId` or a `courtSetId`.
+  const { id, courtId: requestedCourtId, at: requestedTime, slotId: requestedSlotId, courtSetId: requestedSetId } = useLocalSearchParams<{ id: string; courtId?: string; at?: string; slotId?: string; courtSetId?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const now = useNow();
@@ -98,7 +109,13 @@ export default function BookScreen() {
   const [isPaying, setIsPaying] = useState(false);
   const [checkoutOptions, setCheckoutOptions] = useState<Record<string, unknown> | null>(null);
   const [successData, setSuccessData] = useState<BookingDetailsData | null>(null);
+  const [result, setResult] = useState<PaymentOutcome | null>(null);
+  const [checking, setChecking] = useState(false);
+  // A payment the app couldn't confirm yet: kept so "Check again" can ask the server again.
+  const unconfirmed = useRef<{ order: any; response: RazorpaySuccess } | null>(null);
   const [signInOpen, setSignInOpen] = useState(false);
+  // A coupon code the player applied at checkout ('' for none).
+  const [appliedCode, setAppliedCode] = useState('');
   const pendingOrder = useRef<any>(null);
 
   // First time the turf is here: the court asked for, else the one last booked here, else the
@@ -109,6 +126,8 @@ export default function BookScreen() {
       requestedCourtId,
       lastCourtId: myBookings ? lastBookedCourtId(myBookings, turf.id) : null,
       requestedTime,
+      requestedSlotId,
+      requestedSetId,
       now,
     });
     if (start.setId) setSelectedSetId(start.setId);
@@ -139,8 +158,15 @@ export default function BookScreen() {
   const [liveDate, setLiveDate] = useState<string | null>(null);
   const live = useLiveAvailability(id, liveDate, !isPaying && !checkoutOptions && !signInOpen);
 
+  // What checkout sends (courts chosen by name, and "any court" picks), and its price from the
+  // server with the best offer applied.
+  const orderItems: BookingOrderItem[] = [...cartItems, ...anyPicks.map(({ courtSetId, startTimeUTC }) => ({ courtSetId, startTimeUTC }))];
+  const checkout = useCheckoutQuote(id, orderItems, appliedCode, Boolean(user));
+  const shownQuote = checkout.quote || checkout.lastQuote;
+
   const back = () => router.back();
   const openVenue = () => router.push({ pathname: '/turf/[id]', params: { id: id! } });
+  const venueOffers = useVenueOffers(id);
 
   if (!turf) {
     return (
@@ -209,6 +235,9 @@ export default function BookScreen() {
   const setRows = setEntry && date ? setTimesForDate(setEntry.courts, date, now) : [];
   const setView = periodView(setRows, (row) => getHourInIndia(row.start), (row) => row.free.length > 0, pickedPeriod, usual);
   const view = setEntry ? setView : slotView;
+  // Open times on the chosen day that a happy-hours offer covers (said once above the times).
+  const dayOfferSlots = setEntry ? setRows.flatMap((row) => row.free.map((f) => f.slot)) : daySlots.filter(slotIsOpen);
+  const dayNotes = happyHourNotes(dayOfferSlots);
   const dayHasTimes = setEntry ? setRows.length > 0 : daySlots.length > 0;
 
   // What the header shows for the court (or set) being booked.
@@ -265,6 +294,8 @@ export default function BookScreen() {
   }
 
   const cartTotal = cartItems.reduce((sum, item) => sum + cartItemAmount(item), 0) + anyPicks.reduce((sum, pick) => sum + pick.amount, 0);
+  // What the player pays: the server's price after offers once it has answered for this cart.
+  const payTotal = shownQuote && !checkout.loading ? shownQuote.total : cartTotal;
   const cartCount = cartItems.length + anyPicks.length;
   const setName = (courtSetId: string) => (turf.courtSets || []).find((set: any) => set.id === courtSetId)?.name || 'Court set';
   // The bar's button: "Book 7:00 PM" for one time, "Book 2 slots" for more.
@@ -338,21 +369,80 @@ export default function BookScreen() {
     }));
   };
 
-  const finishPayment = (data: BookingDetailsData | null, message = '') => {
+  /** Show the payment result screen, and settle the list and Bookings to match. */
+  const showOutcome = (outcome: PaymentOutcome) => {
+    if (outcome.kind === 'success' || outcome.kind === 'refunding') {
+      setCartItems([]);
+      setAnyPicks([]);
+    }
+    if (outcome.kind === 'success') {
+      setAppliedCode('');
+      haptics.success();
+    } else if (outcome.kind !== 'cancelled') haptics.warning();
+    // Your bookings changed (or may have): Home, Bookings and Profile pick it up at once.
+    if (user && outcome.kind !== 'failed' && outcome.kind !== 'cancelled') void bookingsResource(user.id).refresh();
+    setResult(outcome);
+  };
+
+  const finishPayment = (outcome: PaymentOutcome | null, message = '') => {
+    // Paid (or maybe paid): take those times out of the list now, before the refresh below shows
+    // them as booked, or the check above would report your own booking as "no longer available".
+    if (outcome && outcome.kind !== 'failed' && outcome.kind !== 'cancelled') {
+      setCartItems([]);
+      setAnyPicks([]);
+    }
     setIsPaying(false);
     setCheckoutOptions(null);
     pendingOrder.current = null;
     if (message) { setError(message); haptics.warning(); }
-    if (data) {
-      setCartItems([]);
-      setAnyPicks([]);
-      haptics.success();
-      // Your bookings changed: Home, Bookings and Profile pick it up at once.
-      if (user) void bookingsResource(user.id).refresh();
-      // Let the checkout modal close before presenting the confirmation sheet.
-      setTimeout(() => setSuccessData(data), 450);
-    }
+    // Let the checkout modal close before the result screen comes up.
+    if (outcome) setTimeout(() => showOutcome(outcome), 450);
     void fetchTurf();
+  };
+
+  /** Ask the server whether a payment went through: game on, refund on its way, or not known yet. */
+  const settlePayment = async (order: any, response: RazorpaySuccess, note?: string): Promise<PaymentOutcome> => {
+    try {
+      const verified = await paymentService.verifyPayment({ bookingGroupId: order.bookingGroupId, ...response });
+      unconfirmed.current = null;
+      if (verified.bookingGroup?.bookingStatus !== 'CONFIRMED') return { kind: 'refunding', amount: order.displayAmount };
+      return { kind: 'success', data: toSuccessData(turf, verified.bookingGroup, order.displayAmount, order.offer) };
+    } catch (err: any) {
+      unconfirmed.current = { order, response };
+      // No response at all: the phone lost its connection.
+      return { kind: 'unconfirmed', amount: order.displayAmount, offline: !err?.response, note };
+    }
+  };
+
+  const checkAgain = async () => {
+    const pending = unconfirmed.current;
+    if (!pending) return;
+    setChecking(true);
+    const outcome = await settlePayment(pending.order, pending.response, 'Still not confirmed. Try again in a minute, or check Bookings later.');
+    setChecking(false);
+    showOutcome(outcome);
+    void fetchTurf();
+  };
+
+  const closeResult = () => {
+    const wasBooked = result?.kind === 'success';
+    setResult(null);
+    unconfirmed.current = null;
+    // Right after a booking is the natural moment to offer game reminders (asked once).
+    if (wasBooked) void askForGameReminders(user ? bookingsResource(user.id).getState().data?.bookings : undefined, user?.id);
+  };
+
+  // Failed or cancelled: the times are still in the list, so pay for them again.
+  const retryPayment = () => {
+    setResult(null);
+    setTimeout(() => void startBooking(), 350);
+  };
+
+  const viewPass = () => {
+    if (result?.kind !== 'success') return;
+    const data = result.data;
+    setResult(null);
+    setTimeout(() => setSuccessData(data), 350);
   };
 
   const startBooking = async () => {
@@ -376,10 +466,11 @@ export default function BookScreen() {
     try {
       const order = await paymentService.createOrder({
         turfId: turf.id,
-        items: [...cartItems, ...anyPicks.map(({ courtSetId, startTimeUTC }) => ({ courtSetId, startTimeUTC }))],
+        items: orderItems,
+        ...(appliedCode ? { code: appliedCode } : {}),
       });
       if (order.mockPayment) {
-        finishPayment(toSuccessData(turf, order.bookingGroup, order.displayAmount, true));
+        finishPayment({ kind: 'success', data: toSuccessData(turf, order.bookingGroup, order.displayAmount, order.offer, true) });
         return;
       }
       const key = order.key || CONFIG.RAZORPAY_KEY_ID;
@@ -422,29 +513,20 @@ export default function BookScreen() {
     const order = pendingOrder.current;
     setCheckoutOptions(null);
     if (!order) return;
-    try {
-      const verified = await paymentService.verifyPayment({ bookingGroupId: order.bookingGroupId, ...response });
-      if (verified.bookingGroup?.bookingStatus !== 'CONFIRMED') {
-        setCartItems([]);
-        setAnyPicks([]);
-        finishPayment(null, 'Payment was received after one or more selected holds expired. The payment is being refunded.');
-        return;
-      }
-      finishPayment(toSuccessData(turf, verified.bookingGroup, order.displayAmount));
-    } catch (err) {
-      finishPayment(null, apiErrorMessage(err, 'Payment verification failed.'));
-    }
+    finishPayment(await settlePayment(order, response));
   };
 
-  const cancelPending = async (reason: string, message = '') => {
+  const cancelPending = async (reason: string, outcome: (amount: number) => PaymentOutcome) => {
     const order = pendingOrder.current;
     setCheckoutOptions(null);
     if (order) await paymentService.cancelPayment(order.bookingGroupId, reason).catch((e) => console.error(e));
-    finishPayment(null, message);
+    finishPayment(outcome(order?.displayAmount ?? payTotal));
   };
 
   const hasCourt = Boolean(setEntry || courtIsActive);
-  const barLabel = cartCount === 0 ? 'Tap a time to add it to your booking' : `${onlyItem ? formatDateLabel(onlyItem.startTimeUTC) : `${cartCount} times`} · Total`;
+  // The struck price beside it already says an offer applied, so the label is just when ("7 Dec").
+  const onlyDay = onlyItem ? toIsoDateKey(onlyItem.startTimeUTC) : '';
+  const barLabel = cartCount === 0 ? 'Tap a time to add it to your booking' : onlyDay ? `${dayKeyDate(onlyDay)} ${dayKeyMonth(onlyDay)}` : `${cartCount} times`;
 
   return (
     // Any touch counts as activity, which keeps the availability checks running.
@@ -514,6 +596,9 @@ export default function BookScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await fetchTurf(); setRefreshing(false); }} tintColor={colors.accent} />}
       >
+        {/* The day's happy hours, said once; on other days the venue's best offer */}
+        {dayNotes.length ? <HappyHourNote slots={dayOfferSlots} style={{ marginBottom: space.md }} />
+          : venueOffers.length ? <View style={{ marginBottom: space.md }}><OfferStrip offers={venueOffers} onPress={openVenue} /></View> : null}
         {!hasCourt ? (
           selectedCourt ? (
             <EmptyState icon={Clock} title="This court is closed" message="Choose another court to see times." />
@@ -571,7 +656,7 @@ export default function BookScreen() {
                       onPress={() => toggleSlot(slot)}
                       disabled={disabled}
                       accessibilityRole="button"
-                      accessibilityLabel={`${slotTimeRange(slot)}${inCart ? ', added' : slot.status === 'PARTIALLY_BOOKED' ? ', half court left' : ''}`}
+                      accessibilityLabel={`${slotTimeRange(slot)}${!disabled && slot.offer ? `, ${slot.offer.label}` : ''}${inCart ? ', added' : slot.status === 'PARTIALLY_BOOKED' ? ', half court left' : ''}`}
                       accessibilityHint={inCart ? 'Removes it from your booking' : 'Adds it to your booking'}
                       accessibilityState={{ selected: inCart, disabled }}
                       style={[
@@ -582,6 +667,7 @@ export default function BookScreen() {
                       ]}
                     >
                       <Text style={[styles.slotText, inCart && { color: colors.onAccent }]}>{slotTimeRange(slot)}</Text>
+                      {!disabled ? <SlotOfferPrice offer={slot.offer} bookingType={bookingType} selected={inCart} /> : null}
                       {inCart ? <Text style={[styles.slotState, { color: colors.onAccent }]}>Added</Text>
                         : slot.status === 'PARTIALLY_BOOKED' ? <Text style={styles.slotState}>Half left</Text> : null}
                     </Pressable>
@@ -598,7 +684,8 @@ export default function BookScreen() {
       {hasCourt || cartCount > 0 ? (
         <BookingBar
           label={barLabel}
-          value={cartCount ? rupees(cartTotal) : undefined}
+          value={cartCount ? rupees(payTotal) : undefined}
+          was={cartCount && payTotal < cartTotal ? rupees(cartTotal) : undefined}
           onPressSummary={cartCount ? () => setCartOpen(true) : undefined}
           summaryHint="Shows the times you picked"
           action={{
@@ -606,7 +693,7 @@ export default function BookScreen() {
             icon: CreditCard,
             onPress: handleBooking,
             disabled: isPaying || cartCount === 0,
-            accessibilityLabel: cartCount ? `${bookTitle}, ${rupees(cartTotal)}` : 'Book. Tap a time first',
+            accessibilityLabel: cartCount ? `${bookTitle}, ${rupees(payTotal)}` : 'Book. Tap a time first',
           }}
         />
       ) : null}
@@ -622,24 +709,43 @@ export default function BookScreen() {
       <CartSheet
         visible={cartOpen && cartCount > 0}
         lines={cartLines}
-        total={cartTotal}
+        total={payTotal}
         bookTitle={bookTitle}
         busy={isPaying}
         onBook={bookFromCart}
         onClose={() => setCartOpen(false)}
-      />
+      >
+        {user ? (
+          <CheckoutOffers
+            quote={shownQuote}
+            loading={checkout.loading}
+            error={checkout.error}
+            code={appliedCode}
+            onApplyCode={setAppliedCode}
+            onRemoveCode={() => setAppliedCode('')}
+          />
+        ) : <OffersSignInNote />}
+      </CartSheet>
       <RazorpayCheckout
         visible={Boolean(checkoutOptions)}
         options={checkoutOptions}
         onSuccess={onCheckoutSuccess}
-        onDismiss={() => void cancelPending('Checkout popup closed by user')}
-        onFailure={(description) => void cancelPending(description || 'Payment failed', description || 'Payment failed. Please try again.')}
+        onDismiss={() => void cancelPending('Checkout popup closed by user', (amount) => ({ kind: 'cancelled', amount }))}
+        onFailure={(description) => void cancelPending(description || 'Payment failed', (amount) => ({ kind: 'failed', amount, reason: description || undefined }))}
       />
       <BookingDetailsSheet
         visible={Boolean(successData)}
         data={successData}
         // Right after a booking is the natural moment to offer game reminders (asked once).
-        onClose={() => { setSuccessData(null); void askForGameReminders(user ? bookingsResource(user.id).getState().data?.bookings : undefined); }}
+        onClose={() => { setSuccessData(null); void askForGameReminders(user ? bookingsResource(user.id).getState().data?.bookings : undefined, user?.id); }}
+      />
+      <PaymentResult
+        outcome={result}
+        onClose={closeResult}
+        onRetry={retryPayment}
+        onViewPass={viewPass}
+        onCheckAgain={() => void checkAgain()}
+        checking={checking}
       />
       {signInOpen ? (
         <PhoneSignInSheet

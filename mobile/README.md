@@ -20,12 +20,23 @@ Your phone and computer must be on the same Wi-Fi network. In development the ap
 - Expo Go on iOS asks for **Local Network** access the first time. Allow it, or the app can't reach the dev server or your local API. If you denied it, turn it back on under Settings → Expo Go.
 - `app.json` allows plain `http` only for local-network addresses (`NSAllowsLocalNetworking`). Deployed APIs must use `https`.
 
+### Development build (for push notifications, crash reports and updates)
+
+Expo Go can't receive push notifications and has no crash reporting or over-the-air updates. For those, install a development build once; after that you start the app with `npx expo start` as before and code changes still load instantly.
+
+1. One-time setup (needs an Expo account): `npx eas-cli login`, then `npx eas-cli init` (writes the project id into `app.json`) and `npx eas-cli update:configure` (writes the update URL).
+2. Build and install: `npx eas-cli build -p android --profile development` (or `-p ios`; iPhones need an Apple Developer account and `npx eas-cli device:create`). Install it from the link EAS gives you.
+3. `npx expo start`, then open the TurfArena development build instead of Expo Go.
+
+Push notifications also need store credentials in EAS: on Android an FCM V1 service account key (Expo dashboard → Credentials), on iOS answer yes to push notifications when EAS asks during the build (or run `npx eas-cli credentials`).
+
 ### Standalone iOS builds (later)
 
 iOS apps can only be compiled on macOS, so builds run in Expo's cloud with EAS. Profiles are in `eas.json`:
 
 | Profile | Command | Needs |
 | --- | --- | --- |
+| `development` | `npx eas-cli build --profile development` | Expo account (and an Apple Developer account for iPhones). A development build: see above. |
 | `simulator` | `npx eas-cli build -p ios --profile simulator` | Expo account only. Runs in the iOS Simulator on a Mac. |
 | `preview` | `npx eas-cli build -p ios --profile preview` | Apple Developer account. Install on registered iPhones from a link. |
 | `production` | `npx eas-cli build -p ios --profile production`, then `npx eas-cli submit -p ios` | Apple Developer account and an App Store Connect app. |
@@ -41,6 +52,19 @@ Copy `.env.example` to `.env`. Only `EXPO_PUBLIC_*` variables reach the app.
 | `EXPO_PUBLIC_API_URL` | API base URL, e.g. `https://api.example.com/api`. Unset in development means the LAN IP. |
 | `EXPO_PUBLIC_IMAGE_BASE_URL` | Base URL for uploaded images. Defaults to the API URL without `/api`. |
 | `EXPO_PUBLIC_RAZORPAY_KEY_ID` | Fallback Razorpay key, used only when the server's order response has none. |
+| `EXPO_PUBLIC_SENTRY_DSN` | Sentry project DSN for crash reports. Unset (and always in development) means no reports. Set it in EAS for `preview` and `production`. |
+
+### Crash reports (Sentry)
+
+Crash reports are off until `EXPO_PUBLIC_SENTRY_DSN` is set. They carry no names, emails, IP addresses, screen recordings or performance traces (`src/lib/monitoring.ts`). To get readable stack traces, also set `SENTRY_ORG`, `SENTRY_PROJECT` and `SENTRY_AUTH_TOKEN` as EAS environment variables (visibility "sensitive"): release builds then upload source maps on their own. Until they are set, `SENTRY_ALLOW_FAILURE` in `eas.json` lets builds finish without the upload. After publishing an over-the-air update, upload its source maps with `npx sentry-expo-upload-sourcemaps dist`.
+
+### Over-the-air updates (EAS Update)
+
+JavaScript-only fixes can ship without a store release: `npx eas-cli update --channel production --environment production --message "what changed"` (use `preview` for test builds). The app checks on launch and when it comes back to the front (at most every 30 minutes), downloads quietly, and starts the new version the next time it opens, never in the middle of a booking (`src/lib/appUpdates.ts`). `runtimeVersion` uses the `fingerprint` policy, so an update only reaches builds with the same native code; anything that adds a native module needs a new store build. For versions that must update from the store, use the super admin's "Oldest app version allowed" setting.
+
+### Push notifications
+
+The app saves the phone's push token for the signed-in account after sign-in and on launch, and removes it on sign-out (`src/lib/pushNotifications.ts`, `src/components/launch/PushNotifications.tsx`). The server sends them (see the root README, section 28). Players: Profile → Notifications. Owners: the "Hear about every new booking" card on Today, or the owner profile. On Android they use the "Booking updates" channel.
 
 ## What's included
 

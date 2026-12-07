@@ -1,7 +1,11 @@
 import api from './api';
 import type {
-  AccountDetail, AdminOverview, PlatformSetting, VenueDetail,
+  AccountDetail, AdminOverview, PageResult, PlatformSetting, VenueDetail, AssistantOverview,
 } from '../pages/Admin/adminTypes';
+import type { Offer, OfferInput, OwnerOfferRule } from './offerService';
+
+/** Refund steps for player cancellations, with the policy as players read it. */
+export type RefundPolicy = { steps: { hoursBefore: number; percent: number }[]; cutoffMinutes: number; preview: string[] };
 
 type Params = Record<string, string>;
 type NewAccount = { name: string; email: string; password: string; phone?: string };
@@ -9,6 +13,7 @@ type NewAccount = { name: string; email: string; password: string; phone?: strin
 /** The admin dashboard API. Lists take search/status/role/page/pageSize; changes are super admin only (except cancel). */
 export const adminService = {
   overview: async (): Promise<AdminOverview> => (await api.get('/admin/overview')).data,
+  assistant: async (): Promise<AssistantOverview> => (await api.get('/admin/assistant')).data,
   accounts: async (params: Params) => (await api.get('/admin/accounts', { params })).data,
   account: async (id: string): Promise<AccountDetail> => (await api.get(`/admin/accounts/${id}`)).data,
   turfs: async (params: Params) => (await api.get('/admin/turfs', { params })).data,
@@ -36,4 +41,14 @@ export const adminService = {
   recheckRefund: async (id: string) => (await api.post(`/admin/refunds/${id}/recheck`)).data,
   settleRefund: async (id: string, note: string) => (await api.post(`/admin/refunds/${id}/settle`, { note })).data,
   updateSettings: async (values: Record<string, number | null>): Promise<PlatformSetting[]> => (await api.patch('/admin/settings', { values })).data,
+
+  // Offers (platform offers are paid by the platform; venue offers by their owner)
+  offers: async (params: Params): Promise<PageResult<Offer> & { counts: Partial<Record<'PLATFORM' | 'OWNER', number>> }> => (await api.get('/admin/offers', { params })).data,
+  createOffer: async (input: OfferInput): Promise<Offer> => (await api.post('/admin/offers', input)).data,
+  updateOffer: async (id: string, input: OfferInput): Promise<Offer> => (await api.put(`/admin/offers/${id}`, input)).data,
+  setOfferStatus: async (id: string, action: 'pause' | 'resume' | 'end'): Promise<Offer> => (await api.post(`/admin/offers/${id}/status`, { action })).data,
+  offerRules: async (): Promise<OwnerOfferRule[]> => (await api.get('/admin/offer-rules')).data,
+  saveOfferRules: async (rules: OwnerOfferRule[]): Promise<OwnerOfferRule[]> => (await api.put('/admin/offer-rules', { rules })).data,
+  refundPolicy: async (): Promise<RefundPolicy> => (await api.get('/admin/refund-policy')).data,
+  saveRefundPolicy: async (steps: RefundPolicy['steps']): Promise<RefundPolicy> => (await api.put('/admin/refund-policy', { steps })).data,
 };

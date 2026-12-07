@@ -8,7 +8,7 @@ import { fmtOvers, innings1BattingTeam, otherTeam, plural, resultHeadline, SUPER
 import { canPlaySuperOver, scoreLine, teamLabel, withTeamNames } from '../teams';
 import type { ScoredMatch } from '../types';
 
-const Frame: React.FC<{ icon: LucideIcon; tone?: 'primary' | 'muted'; eyebrow: string; title: string; body: string; children: React.ReactNode }> = ({ icon: Icon, tone = 'primary', eyebrow, title, body, children }) => {
+const Frame: React.FC<{ icon: LucideIcon; tone?: 'primary' | 'muted'; eyebrow: string; title: string; body: string; children?: React.ReactNode }> = ({ icon: Icon, tone = 'primary', eyebrow, title, body, children }) => {
   useTheme();
   return (
     <View style={styles.card}>
@@ -19,13 +19,13 @@ const Frame: React.FC<{ icon: LucideIcon; tone?: 'primary' | 'muted'; eyebrow: s
       <Display size={32} numberOfLines={2} style={{ marginTop: 4, marginLeft: 3 }}>{title}</Display>
       <Slash style={{ marginTop: 8, marginLeft: 4 }} />
       <Text style={[type.body, { marginTop: space.md }]}>{body}</Text>
-      <View style={{ gap: space.md, marginTop: space.xl }}>{children}</View>
+      {React.Children.toArray(children).some(Boolean) ? <View style={{ gap: space.md, marginTop: space.xl }}>{children}</View> : null}
     </View>
   );
 };
 
-/** Between innings: the target, then start the chase. */
-export const InningsBreakPanel: React.FC<{ record: ScoredMatch; match: Match; onStart: () => void; onUndo: () => void; canUndo: boolean }> = ({ record, match, onStart, onUndo, canUndo }) => {
+/** Between innings: the target, then start the chase. Without `onStart` (watching), just the target. */
+export const InningsBreakPanel: React.FC<{ record: ScoredMatch; match: Match; onStart?: () => void; onUndo?: () => void; canUndo?: boolean }> = ({ record, match, onStart, onUndo, canUndo }) => {
   useTheme();
   const first = innings1BattingTeam(match);
   const chasing = teamLabel(record, otherTeam(first));
@@ -38,20 +38,23 @@ export const InningsBreakPanel: React.FC<{ record: ScoredMatch; match: Match; on
       title={`${chasing} need ${target}`}
       body={`${teamLabel(record, first)} made ${match.inn1.runs}/${match.inn1.wickets} in ${fmtOvers(match.inn1.balls)} overs. ${chasing} need ${plural(target, 'run')} from ${plural(balls, 'ball')} to win.`}
     >
-      <Button title="Start the chase" onPress={onStart} />
-      {canUndo ? <Button title="Undo last ball" icon={Undo2} variant="ghost" onPress={onUndo} /> : null}
+      {onStart ? <Button title="Start the chase" onPress={onStart} /> : null}
+      {canUndo && onUndo ? <Button title="Undo last ball" icon={Undo2} variant="ghost" onPress={onUndo} /> : null}
     </Frame>
   );
 };
 
-/** Match over: the result, then a super over (on a tie), the scorecard or back to bookings. */
+/**
+ * Match over: the result, then a super over (on a tie), the scorecard or back to bookings.
+ * Actions left out are not offered (someone watching only gets the scorecard).
+ */
 export const ResultPanel: React.FC<{
   record: ScoredMatch;
-  onSuperOver: () => void;
+  onSuperOver?: () => void;
   onScorecard: () => void;
-  onDone: () => void;
-  onUndo: () => void;
-  canUndo: boolean;
+  onDone?: () => void;
+  onUndo?: () => void;
+  canUndo?: boolean;
 }> = ({ record, onSuperOver, onScorecard, onDone, onUndo, canUndo }) => {
   useTheme();
   const result = record.match.result;
@@ -60,7 +63,7 @@ export const ResultPanel: React.FC<{
   const rawSub = headline.kind === 'win' ? headline.sub.replace(/^won /, '') : headline.sub;
   // "Match tied · match tied" would repeat itself.
   const sub = rawSub.toLowerCase() === title.toLowerCase() ? '' : rawSub;
-  const superOver = canPlaySuperOver(record);
+  const superOver = !!onSuperOver && canPlaySuperOver(record);
   return (
     <Frame
       icon={headline.kind === 'win' ? Trophy : headline.kind === 'tie' ? Handshake : Flag}
@@ -71,8 +74,8 @@ export const ResultPanel: React.FC<{
     >
       {superOver ? <Button title="Play a super over" onPress={onSuperOver} /> : null}
       <Button title="Full scorecard" variant={superOver ? 'secondary' : 'primary'} onPress={onScorecard} />
-      <Button title="Back to my bookings" variant="secondary" onPress={onDone} />
-      {canUndo ? <Button title="Undo last ball" icon={Undo2} variant="ghost" onPress={onUndo} /> : null}
+      {onDone ? <Button title="Back to my bookings" variant="secondary" onPress={onDone} /> : null}
+      {canUndo && onUndo ? <Button title="Undo last ball" icon={Undo2} variant="ghost" onPress={onUndo} /> : null}
     </Frame>
   );
 };

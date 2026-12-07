@@ -4,7 +4,7 @@ import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { ArrowRight, Lock, Mail, Phone, User } from 'lucide-react';
 import { phoneInputProps, sanitizePhoneInput } from '../../utils/phone';
 import { apiErrorMessage } from '../../utils/apiError';
-import { loginSuccess } from '../../features/auth/authSlice';
+import { loginSuccess, type AuthUser } from '../../features/auth/authSlice';
 import { authService } from '../../services/authService';
 import styles from '../Login/Login.module.css';
 
@@ -40,14 +40,14 @@ const Register: React.FC = () => {
       setNotice(data.deliveryFailed
         ? 'Your account was created, but we could not send the code. Request another code below.'
         : 'We sent a six-digit verification code to your email.');
-    } catch (err: any) {
+    } catch (err) {
       setError(apiErrorMessage(err, 'Registration failed'));
     } finally {
       setIsLoading(false);
     }
   };
 
-  const finishLogin = (data: any) => {
+  const finishLogin = (data: AuthUser) => {
     dispatch(loginSuccess(data));
     const returnTo = location.state?.returnTo;
     const safeReturnPath = returnTo?.pathname?.startsWith('/') && !returnTo.pathname.startsWith('//');
@@ -61,14 +61,14 @@ const Register: React.FC = () => {
     e.preventDefault();
     setError(''); setIsLoading(true);
     try { finishLogin(await authService.verifyEmail({ email: verificationEmail, code: verificationCode })); }
-    catch (err: any) { setError(apiErrorMessage(err, 'Could not verify that code.')); }
+    catch (err) { setError(apiErrorMessage(err, 'Could not verify that code.')); }
     finally { setIsLoading(false); }
   };
 
   const handleResend = async () => {
     setError(''); setNotice(''); setIsLoading(true);
     try { const result = await authService.resendEmailVerification(verificationEmail); setNotice(result.message); }
-    catch (err: any) { setError(apiErrorMessage(err, 'Could not request a new code.')); }
+    catch (err) { setError(apiErrorMessage(err, 'Could not request a new code.')); }
     finally { setIsLoading(false); }
   };
 

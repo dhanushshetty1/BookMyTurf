@@ -1,4 +1,5 @@
 import * as authService from './auth.service.js';
+import * as pushOutbox from '../../core/services/push-outbox.repo.js';
 
 export const registerUser = async (req, res, next) => {
   try {
@@ -60,6 +61,14 @@ const handle = (work) => async (req, res, next) => {
 
 export const updateProfile = handle((req) => authService.updateProfile(req.user.id, req.body));
 export const changePassword = handle((req) => authService.changePassword(req.user.id, req.body.currentPassword, req.body.newPassword));
+export const savePushToken = handle(async (req) => {
+  await pushOutbox.savePushToken(req.user.id, req.body.token, req.body.platform);
+  return { saved: true };
+});
+export const removePushToken = handle(async (req) => {
+  await pushOutbox.removePushToken(req.body.token);
+  return { removed: true };
+});
 export const deleteOwnAccount = handle((req) => authService.deleteOwnAccount(req.user.id, req.body.password));
 
 const respond = (work) => async (req, res, next) => {

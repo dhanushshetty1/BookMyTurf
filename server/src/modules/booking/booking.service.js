@@ -1,5 +1,7 @@
 import * as bookingRepo from './booking.repo.js';
-import { findOwnerOverview } from './owner-overview.repo.js';
+import { findOwnerOverview, findOwnerDay } from './owner-overview.repo.js';
+import * as checkInRepo from './check-in.repo.js';
+import * as rescheduleRepo from './reschedule.repo.js';
 
 export const getUserBookings = async (userId) => {
   return await bookingRepo.findBookingsByUserId(userId);
@@ -27,14 +29,34 @@ export const getOwnerBookings = async (ownerId, before = null) =>
 
 export const getOwnerOverview = (ownerId) => findOwnerOverview(ownerId);
 
-export const updateStatus = async (bookingId, status, ownerId = null) => {
-  return await bookingRepo.updateBookingStatus(bookingId, status, ownerId);
+/** The owner's day board: every court's slots and bookings on one India day. */
+export const getOwnerDay = (ownerId, date) => findOwnerDay(ownerId, date);
+
+export const updateStatus = async (bookingId, status, ownerId = null, reason = null) => {
+  return await bookingRepo.updateBookingStatus(bookingId, status, ownerId, reason);
 };
+
+/** The venue checks in the pass a player shows at the gate. */
+export const checkIn = (code, ownerId = null, { early = false } = {}) => checkInRepo.checkInByCode(code, ownerId, new Date(), { early });
+/** Takes back a check-in made by mistake. */
+export const undoCheckIn = (code, ownerId = null) => checkInRepo.undoCheckIn(code, ownerId);
+
+/** Whether the player's own pass has been checked in (polled while it is open). */
+export const checkInStatus = (bookingId, userId) => checkInRepo.checkInStatus(bookingId, userId);
+
+/** The free times one of the player's bookings can move to on a day. */
+export const rescheduleOptions = (bookingId, userId, date) => rescheduleRepo.rescheduleOptions(bookingId, userId, date);
+
+/** Move the player's booking to another time (free, same venue and price). */
+export const reschedule = (bookingId, userId, slotId) => rescheduleRepo.rescheduleBooking(bookingId, userId, slotId);
 
 /** A player cancels their own booking (refunded in full when paid online). */
 export const cancelOwnBooking = async (bookingId, userId) => {
   return await bookingRepo.cancelBookingByPlayer(bookingId, userId);
 };
+
+/** Whether the player can cancel now, and how much they would get back. */
+export const previewOwnCancellation = (bookingId, userId) => bookingRepo.playerCancelPreview(bookingId, userId);
 
 export const addOfflineBooking = async (turfId, courtId, slotId, guestName, guestPhone, bookingType = 'FULL', ownerId = null, guestEmail = null) => {
   try {

@@ -1,21 +1,24 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { Redirect } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LogOut, RefreshCw } from 'lucide-react-native';
-import { Alert, Chip, ConfirmDialog, IconButton } from '../components/ui';
+import { Alert, Chip, IconButton } from '../components/ui';
+import { useLogoutConfirm } from '../components/auth/useLogoutConfirm';
 import { colors, space, type, createStyles } from '../components/ui/theme';
 import { useTheme } from '../components/ui/useTheme';
 import { brandMark } from '../components/ui/brand';
 import { adminService } from '../services';
 import { apiErrorMessage } from '../services/api';
-import { logout, useAppDispatch, useAppSelector } from '../store';
+import { useAppSelector } from '../store';
 import { AdminContext, type AdminCtx, type AdminSection } from '../components/admin/shared';
 import { AdminOverview, type AdminOverviewData } from '../components/admin/AdminOverview';
 import { AdminVenues, VenueSheet } from '../components/admin/AdminVenues';
 import { AdminPeople, PersonSheet } from '../components/admin/AdminPeople';
 import { AdminActivity, AdminBookings, AdminPayments, AdminRequests } from '../components/admin/AdminLists';
 import { AdminSettings } from '../components/admin/AdminSettings';
+import { AdminOffers } from '../components/admin/AdminOffers';
+import { AdminAssistant } from '../components/admin/AdminAssistant';
 
 const SECTIONS: { id: AdminSection; label: string; title: string; superOnly?: boolean }[] = [
   { id: 'overview', label: 'Overview', title: 'Overview' },
@@ -23,19 +26,29 @@ const SECTIONS: { id: AdminSection; label: string; title: string; superOnly?: bo
   { id: 'people', label: 'People', title: 'People' },
   { id: 'bookings', label: 'Bookings', title: 'Bookings' },
   { id: 'payments', label: 'Payments', title: 'Payments & refunds' },
+  { id: 'offers', label: 'Offers', title: 'Offers' },
   { id: 'requests', label: 'Owner requests', title: 'Owner requests', superOnly: true },
   { id: 'activity', label: 'Activity', title: 'Activity log', superOnly: true },
   { id: 'settings', label: 'Settings', title: 'Platform settings' },
+  { id: 'assistant', label: 'Assistant', title: 'Assistant', superOnly: true },
 ];
 
 /** Platform control for the super admin (staff admins can look and cancel bookings). Same as the website's /admin. */
 export default function AdminScreen() {
   useTheme();
   const user = useAppSelector((s) => s.auth.user);
-  const dispatch = useAppDispatch();
   const isSuper = user?.role === 'SUPER_ADMIN';
   const [section, setSection] = useState<AdminSection>('overview');
-  const [preset, setPreset] = useState({ status: '', n: 0 });
+  const [preset, setPreset] = useState({ status: '', search: '', n: 0 });
+  // The assistant's buttons open a section, maybe with a search (`n` changes on every tap).
+  const link = useLocalSearchParams<{ section?: string; search?: string; n?: string }>();
+  const linkKey = link.section ? `${link.section}:${link.search ?? ''}:${link.n ?? ''}` : null;
+  const [appliedLink, setAppliedLink] = useState<string | null>(null);
+  if (linkKey && linkKey !== appliedLink && SECTIONS.some((s) => s.id === link.section)) {
+    setAppliedLink(linkKey);
+    setSection(link.section as AdminSection);
+    setPreset((p) => ({ status: '', search: link.search || '', n: p.n + 1 }));
+  }
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
   const [overviewError, setOverviewError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -43,7 +56,7 @@ export default function AdminScreen() {
   const [notice, setNotice] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
   const [venueId, setVenueId] = useState<string | null>(null);
   const [personId, setPersonId] = useState<string | null>(null);
-  const [loggingOut, setLoggingOut] = useState(false);
+  const { askLogout, logoutDialog } = useLogoutConfirm();
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
@@ -68,9 +81,9 @@ export default function AdminScreen() {
       noticeTimer.current = setTimeout(() => setNotice(null), 5000);
     },
     changed: () => setReloadKey((k) => k + 1),
-    go: (next, status = '') => {
+    go: (next, status = '', search = '') => {
       setSection(next);
-      setPreset((p) => ({ status, n: p.n + 1 }));
+      setPreset((p) => ({ status, search, n: p.n + 1 }));
       setVenueId(null);
       setPersonId(null);
       scroll.current?.scrollTo({ y: 0, animated: false });
@@ -89,6 +102,7 @@ export default function AdminScreen() {
     venues: overview?.attention.venuesWithoutSlots,
   };
   const status = preset.status;
+  const search = preset.search;
   const key = `${current.id}-${preset.n}`;
 
   return (
@@ -101,7 +115,7 @@ export default function AdminScreen() {
             <Text style={type.small} numberOfLines={1}>{user.name} · {isSuper ? 'Super admin' : 'Staff admin'}</Text>
           </View>
           <IconButton icon={RefreshCw} label="Refresh" onPress={ctx.changed} bg={colors.surfaceHigh} />
-          <IconButton icon={LogOut} label="Log out" onPress={() => setLoggingOut(true)} bg={colors.surfaceHigh} />
+          <IconButton icon={LogOut} label="Log out" onPress={askLogout} bg={colors.surfaceHigh} />
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabBar} contentContainerStyle={styles.tabs}>
           {visible.map((s) => (
@@ -120,28 +134,21 @@ export default function AdminScreen() {
           <Text style={[type.h1, { marginBottom: space.md }]}>{current.title}</Text>
           <View key={key}>
             {current.id === 'overview' ? <AdminOverview data={overview} error={overviewError} onRetry={ctx.changed} /> : null}
-            {current.id === 'venues' ? <AdminVenues initialStatus={status} /> : null}
-            {current.id === 'people' ? <AdminPeople initialStatus={status} /> : null}
-            {current.id === 'bookings' ? <AdminBookings initialStatus={status} /> : null}
-            {current.id === 'payments' ? <AdminPayments initialStatus={status} attentionCount={overview?.attention.refundsNeedingHelp || 0} /> : null}
+            {current.id === 'venues' ? <AdminVenues initialStatus={status} initialSearch={search} /> : null}
+            {current.id === 'people' ? <AdminPeople initialStatus={status} initialSearch={search} /> : null}
+            {current.id === 'bookings' ? <AdminBookings initialStatus={status} initialSearch={search} /> : null}
+            {current.id === 'payments' ? <AdminPayments initialStatus={status} initialSearch={search} attentionCount={overview?.attention.refundsNeedingHelp || 0} /> : null}
+            {current.id === 'offers' ? <AdminOffers /> : null}
             {current.id === 'requests' ? <AdminRequests initialStatus={status} waiting={overview?.attention.ownerRequests || 0} /> : null}
-            {current.id === 'activity' ? <AdminActivity /> : null}
+            {current.id === 'activity' ? <AdminActivity initialSearch={search} /> : null}
             {current.id === 'settings' ? <AdminSettings /> : null}
+            {current.id === 'assistant' ? <AdminAssistant /> : null}
           </View>
         </ScrollView>
 
         {venueId ? <VenueSheet id={venueId} onClose={() => setVenueId(null)} /> : null}
         {personId ? <PersonSheet id={personId} onClose={() => setPersonId(null)} /> : null}
-        <ConfirmDialog
-          visible={loggingOut}
-          destructive={false}
-          title="Log out?"
-          message="You can sign in again any time."
-          confirmLabel="Log out"
-          cancelLabel="Stay signed in"
-          onCancel={() => setLoggingOut(false)}
-          onConfirm={() => { setLoggingOut(false); dispatch(logout()); }}
-        />
+        {logoutDialog}
       </SafeAreaView>
     </AdminContext.Provider>
   );

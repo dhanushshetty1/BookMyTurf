@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { 
   CheckCircle, Clock, CreditCard, ArrowLeft, Sun, Sunset, Moon,
@@ -16,14 +16,35 @@ import type { RootState } from '../../store';
 import { formatTime } from '../../utils/formatTime';
 import { formatDateLabel, toIsoDateKey } from '../../utils/formatDate';
 import BookingDetailsModal from '../../components/booking/BookingDetailsModal/BookingDetailsModal';
+import PaymentResult, { type PaymentBookingData, type PaymentOutcome } from '../../components/booking/PaymentResult/PaymentResult';
 import { apiErrorMessage } from '../../utils/apiError';
 import { courtSetDetails, groupCourts, setDates, setTimesForDate, type CourtEntry } from '../../utils/courtSets';
 import CourtSetPanel, { type AnyCourtPick } from './CourtSetPanel';
 import DateSlider from './DateSlider';
+import CheckoutOffers from '../../components/offers/CheckoutOffers';
+import VenueOffers from '../../components/offers/VenueOffers';
+import OfferStrip from '../../components/offers/OfferStrip';
+import { useVenueOffers } from '../../components/offers/useVenueOffers';
+import SlotOfferPrice from '../../components/offers/SlotOfferPrice';
+import OfferPrice from '../../components/offers/OfferPrice';
+import HappyHourNote from '../../components/offers/HappyHourNote';
+import { useCheckoutQuote } from '../../hooks/useCheckoutQuote';
+import type { BookingOrderItem, VerifyPaymentPayload } from '../../services/paymentService';
+import type { Court, CourtSet, Slot, Turf } from '../../types/venue';
+
+/** The parts of Razorpay's checkout script this page uses. */
+type RazorpayFailure = { error?: { description?: string } };
+type RazorpayCheckout = { on: (event: 'payment.failed', handler: (response: RazorpayFailure) => void) => void; open: () => void };
+type RazorpayOptions = {
+  key: string; amount: number; currency: string; name: string; description: string; order_id: string;
+  prefill?: Record<string, string>; theme: { color: string };
+  modal: { ondismiss: () => void };
+  handler: (response: RazorpayResponse) => void;
+};
 
 declare global {
   interface Window {
-    Razorpay?: any;
+    Razorpay?: new (options: RazorpayOptions) => RazorpayCheckout;
   }
 }
 
@@ -62,15 +83,15 @@ const getFacilityIcon = (facility: string) => {
   return <CheckCircle size={16} />;
 };
 
-const getFirstDisplayDate = (court: any, now: number) => {
-  const slots = [...(court?.slots || [])].filter((slot: any) =>
+const getFirstDisplayDate = (court: Court, now: number) => {
+  const slots = [...(court?.slots || [])].filter((slot) =>
     new Date(slot.startTimeUTC).getTime() > now && (
       slot.status === 'AVAILABLE' || (slot.status === 'PARTIALLY_BOOKED' && court.allowHalfCourtBooking)
     )
-  ).sort((a: any, b: any) => {
+  ).sort((a, b) => {
     return new Date(a.startTimeUTC).getTime() - new Date(b.startTimeUTC).getTime();
   });
-  const firstAvailable = slots.find((slot: any) => slot.status === 'AVAILABLE');
+  const firstAvailable = slots.find((slot) => slot.status === 'AVAILABLE');
   const firstSlot = firstAvailable || slots[0];
   return firstSlot ? toIsoDateKey(firstSlot.startTimeUTC) : null;
 };
@@ -86,14 +107,14 @@ const getTodayIsoDateInIndia = (now: number) => {
   return `${values.year}-${values.month}-${values.day}`;
 };
 
-const getSlotTimeRange = (slot: any) => {
+const getSlotTimeRange = (slot: { startTimeUTC?: string; endTimeUTC?: string } | null | undefined) => {
   if (!slot) return '';
-  const start = slot.startTimeUTC || slot.startTime;
-  const end = slot.endTimeUTC || slot.endTime;
+  const start = slot.startTimeUTC || '';
+  const end = slot.endTimeUTC || '';
   return `${formatTime(start)} - ${formatTime(end)}`;
 };
 
-const getCourtImageUrl = (court: any, turf: any) => {
+const getCourtImageUrl = (court: Court, turf: Turf) => {
   const image = court?.images?.[0] || venueCoverPath(turf);
   return image
     ? resolveImageUrl(image)
@@ -101,7 +122,19 @@ const getCourtImageUrl = (court: any, turf: any) => {
 };
 
 /** Times in order: a booking mixes "any court" picks and chosen courts, which the server returns in cart order. */
-const byStartTime = (a: any, b: any) => Date.parse(a.slot?.startTimeUTC) - Date.parse(b.slot?.startTimeUTC);
+/** What checkout needs to settle a payment, from the order the server created. */
+/** What the price helpers read from a court and a slot. */
+type PricedCourt = Pick<Court, 'pricePerHour' | 'weekendPricePerHour' | 'allowHalfCourtBooking' | 'halfCourtPricePerHour' | 'halfCourtWeekendPricePerHour'>;
+type PricedSlot = Pick<Slot, 'startTimeUTC' | 'endTimeUTC' | 'price'>;
+
+type PaidOrder = { bookingGroupId: string; displayAmount: number; offer?: { title: string; discount: number } | null };
+type RazorpayResponse = Omit<VerifyPaymentPayload, 'bookingGroupId'>;
+type PaidBooking = {
+  id?: string; bookingCode?: string; bookingStatus?: string; totalAmount?: number; bookingType?: 'FULL' | 'HALF';
+  court?: { name?: string; type?: string }; slot?: { startTimeUTC?: string; endTimeUTC?: string };
+};
+
+const byStartTime = (a: PaidBooking, b: PaidBooking) => Date.parse(a.slot?.startTimeUTC || '') - Date.parse(b.slot?.startTimeUTC || '');
 
 const getHourInIndia = (dateInput: string) => Number(new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
@@ -115,7 +148,7 @@ const TurfDetails: React.FC = () => {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const requestedCourtId = searchParams.get('courtId');
-  const [turf, setTurf] = useState<any>(null);
+  const [turf, setTurf] = useState<Turf | null>(null);
   const [isRetryingTurf, setIsRetryingTurf] = useState(false);
   const [selectedCourtId, setSelectedCourtId] = useState<string | null>(null);
   const [bookingStatus, setBookingStatus] = useState<null | 'pending' | 'success'>(null);
@@ -126,12 +159,18 @@ const TurfDetails: React.FC = () => {
   const [error, setError] = useState('');
   const [shareNotice, setShareNotice] = useState('');
   const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
-  const [successBookingData, setSuccessBookingData] = useState<any>(null);
+  const [successBookingData, setSuccessBookingData] = useState<PaymentBookingData | null>(null);
+  const [paymentResult, setPaymentResult] = useState<PaymentOutcome | null>(null);
+  const [checkingPayment, setCheckingPayment] = useState(false);
+  // A payment the site couldn't confirm yet: kept so "Check again" can ask the server again.
+  const unconfirmedPayment = useRef<{ order: PaidOrder; response: RazorpayResponse } | null>(null);
   const [courtSportFilter, setCourtSportFilter] = useState('All');
   const [currentTime, setCurrentTime] = useState(0);
   // Court sets (tennis / pickleball): the chosen set and its "any court" picks.
   const [selectedSetId, setSelectedSetId] = useState<string | null>(null);
   const [anyPicks, setAnyPicks] = useState<AnyCourtPick[]>([]);
+  // A coupon code the player applied at checkout ('' for none).
+  const [appliedCode, setAppliedCode] = useState('');
 
   useEffect(() => {
     const initialTime = window.setTimeout(() => setCurrentTime(Date.now()), 0);
@@ -143,6 +182,7 @@ const TurfDetails: React.FC = () => {
   }, []);
 
   const isAuthenticated = useSelector((state: RootState) => state.auth.isAuthenticated);
+  const venueOffers = useVenueOffers(turf?.id ?? id);
 
   const fetchTurfDetails = useCallback((isInitial = false) => {
     if (id) {
@@ -151,22 +191,22 @@ const TurfDetails: React.FC = () => {
           setTurf(data);
           setError('');
           if (isInitial) {
-            const activeCourts = data.courts?.filter((c: any) => c.status === 'ACTIVE') || [];
+            const activeCourts = data.courts?.filter((c) => c.status === 'ACTIVE') || [];
             const bookingIntent = location.state?.bookingIntent;
             const restoredCartItems = Array.isArray(bookingIntent?.cartItems)
-              ? bookingIntent.cartItems.filter((item: BookingCartItem) => activeCourts.some((court: any) =>
-                court.id === item.courtId && court.slots?.some((slot: any) => slot.id === item.slotId)
+              ? bookingIntent.cartItems.filter((item: BookingCartItem) => activeCourts.some((court) =>
+                court.id === item.courtId && court.slots?.some((slot) => slot.id === item.slotId)
               ))
               : [];
             setCartItems(restoredCartItems);
-            const entries = groupCourts<any>(activeCourts, data.courtSets);
+            const entries = groupCourts(activeCourts, data.courtSets);
             const setIds = new Set(entries.filter((e) => e.kind === 'set').map((e) => (e.kind === 'set' ? e.set.id : '')));
             setAnyPicks(Array.isArray(bookingIntent?.anyPicks)
               ? bookingIntent.anyPicks.filter((pick: AnyCourtPick) => setIds.has(pick.courtSetId) && Date.parse(pick.startTimeUTC) > Date.now())
               : []);
             // A court set (or a court in one) opens the set's time-first view.
             const requestedSet = entries.find((e) => e.kind === 'set' && (
-              e.set.id === bookingIntent?.courtSetId || e.courts.some((c: any) => c.id === requestedCourtId)
+              e.set.id === bookingIntent?.courtSetId || e.courts.some((c) => c.id === requestedCourtId)
             )) || (entries.length === 1 && entries[0].kind === 'set' ? entries[0] : null);
             setSelectedSetId(requestedSet && requestedSet.kind === 'set' ? requestedSet.set.id : null);
             if (requestedSet) {
@@ -177,10 +217,10 @@ const TurfDetails: React.FC = () => {
               return;
             }
             const intentCourt = bookingIntent?.courtId
-              ? activeCourts.find((court: any) => court.id === bookingIntent.courtId)
+              ? activeCourts.find((court) => court.id === bookingIntent.courtId)
               : null;
             const requestedCourt = intentCourt || (requestedCourtId
-              ? activeCourts.find((court: any) => court.id === requestedCourtId)
+              ? activeCourts.find((court) => court.id === requestedCourtId)
               : null);
             const selectedCourtForReturn = requestedCourt
               ? requestedCourt
@@ -189,13 +229,13 @@ const TurfDetails: React.FC = () => {
                 : null;
 
             if (selectedCourtForReturn) {
-              const intentDateHasSlots = bookingIntent?.selectedDate && selectedCourtForReturn.slots?.some((slot: any) =>
+              const intentDateHasSlots = bookingIntent?.selectedDate && selectedCourtForReturn.slots?.some((slot) =>
                 toIsoDateKey(slot.startTimeUTC) === bookingIntent.selectedDate && new Date(slot.startTimeUTC).getTime() > Date.now()
               );
               const date = intentDateHasSlots ? bookingIntent.selectedDate : getFirstDisplayDate(selectedCourtForReturn, Date.now());
               setSelectedCourtId(selectedCourtForReturn.id);
               setSelectedDate(date);
-              const intentSlot = bookingIntent?.selectedSlotId && selectedCourtForReturn.slots?.find((slot: any) =>
+              const intentSlot = bookingIntent?.selectedSlotId && selectedCourtForReturn.slots?.find((slot) =>
                 slot.id === bookingIntent.selectedSlotId && toIsoDateKey(slot.startTimeUTC) === date &&
                 new Date(slot.startTimeUTC).getTime() > Date.now() &&
                 (slot.status === 'AVAILABLE' || (slot.status === 'PARTIALLY_BOOKED' && bookingIntent.bookingType === 'HALF' && selectedCourtForReturn.allowHalfCourtBooking))
@@ -227,46 +267,46 @@ const TurfDetails: React.FC = () => {
     fetchTurfDetails(true);
   }, [fetchTurfDetails]);
 
-  const courts = turf?.courts || [];
-  const activeCourts = courts.filter((court: any) => court.status === 'ACTIVE');
+  const courts: Court[] = turf?.courts || [];
+  const activeCourts = courts.filter((court) => court.status === 'ACTIVE');
   // A court set (many identical tennis / pickleball courts) is one choice, not one per court.
-  const courtEntries: CourtEntry<any>[] = groupCourts<any>(activeCourts, turf?.courtSets);
-  const entryType = (entry: CourtEntry<any>) => (entry.kind === 'set' ? entry.set.type : entry.court.type);
+  const courtEntries: CourtEntry<Court>[] = groupCourts(activeCourts, turf?.courtSets);
+  const entryType = (entry: CourtEntry<Court>) => (entry.kind === 'set' ? entry.set.type : entry.court.type);
   const shouldChooseCourtFirst = courtEntries.length > 1;
   const courtSportFilters = ['All', ...Array.from(new Set(courtEntries.map(entryType).filter(Boolean)))] as string[];
   const visibleEntries = courtSportFilter === 'All' ? courtEntries : courtEntries.filter((entry) => entryType(entry) === courtSportFilter);
-  const selectedSetEntry = courtEntries.find((e): e is Extract<CourtEntry<any>, { kind: 'set' }> => e.kind === 'set' && e.set.id === selectedSetId);
+  const selectedSetEntry = courtEntries.find((e): e is Extract<CourtEntry<Court>, { kind: 'set' }> => e.kind === 'set' && e.set.id === selectedSetId);
   const chosenSlotIds = new Set(cartItems.map((item) => item.slotId));
-  const setName = (courtSetId: string) => (turf?.courtSets || []).find((set: any) => set.id === courtSetId)?.name || 'Court set';
+  const setName = (courtSetId: string) => (turf?.courtSets || []).find((set: CourtSet) => set.id === courtSetId)?.name || 'Court set';
   const hasActiveCourts = activeCourts.length > 0;
   const todayIsoDate = getTodayIsoDateInIndia(currentTime);
-  const selectedCourt = courts.find((c: any) => c.id === selectedCourtId);
+  const selectedCourt = courts.find((c) => c.id === selectedCourtId);
   const selectedCourtIsActive = selectedCourt?.status === 'ACTIVE';
   const isWeekendDate = (dateStr: string | null) => {
     if (!dateStr) return false;
     const day = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
     return day === 0 || day === 6;
   };
-  const getCourtRateForDate = (court: any, dateStr: string | null) => {
+  const getCourtRateForDate = (court: PricedCourt | undefined, dateStr: string | null) => {
     if (!court) return 0;
     if (isWeekendDate(dateStr)) {
       return court.weekendPricePerHour || court.pricePerHour || 0;
     }
     return court.pricePerHour || 0;
   };
-  const getHalfCourtRateForDate = (court: any, dateStr: string | null) => {
+  const getHalfCourtRateForDate = (court: PricedCourt | undefined, dateStr: string | null) => {
     if (!court?.allowHalfCourtBooking) return null;
     if (isWeekendDate(dateStr)) {
       return court.halfCourtWeekendPricePerHour || court.halfCourtPricePerHour || Math.ceil((court.weekendPricePerHour || court.pricePerHour || 0) / 2);
     }
     return court.halfCourtPricePerHour || Math.ceil((court.pricePerHour || 0) / 2);
   };
-  const getBookingRateForDate = (court: any, dateStr: string | null) => {
+  const getBookingRateForDate = (court: PricedCourt | undefined, dateStr: string | null) => {
     return bookingType === 'HALF'
       ? getHalfCourtRateForDate(court, dateStr) || getCourtRateForDate(court, dateStr)
       : getCourtRateForDate(court, dateStr);
   };
-  const getBookingAmountForSlot = (court: any, slot: any, type: 'FULL' | 'HALF') => {
+  const getBookingAmountForSlot = (court: PricedCourt, slot: PricedSlot, type: 'FULL' | 'HALF') => {
     const durationMinutes = (new Date(slot.endTimeUTC).getTime() - new Date(slot.startTimeUTC).getTime()) / 60_000;
     if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) return 0;
     const date = toIsoDateKey(slot.startTimeUTC);
@@ -283,12 +323,12 @@ const TurfDetails: React.FC = () => {
     }
     return Math.round(hourlyRate * durationMinutes / 60 * 100) / 100;
   };
-  const isSlotBookable = (slot: any) => {
+  const isSlotBookable = (slot: Slot) => {
     if (!slot) return false;
     if (slot.status === 'AVAILABLE') return true;
     return slot.status === 'PARTIALLY_BOOKED' && selectedCourt?.allowHalfCourtBooking && bookingType === 'HALF';
   };
-  const selectSlot = (slot: any) => {
+  const selectSlot = (slot: Slot) => {
     const cartItem = cartItems.find((item) => item.slotId === slot.id);
     if (cartItem) {
       setBookingType(cartItem.bookingType);
@@ -304,16 +344,21 @@ const TurfDetails: React.FC = () => {
   const activeHalfRate = selectedCourtIsActive ? getHalfCourtRateForDate(selectedCourt, selectedDate) : null;
   const selectedBookingRate = selectedCourtIsActive ? getBookingRateForDate(selectedCourt, selectedDate) : 0;
   const getCartItemRate = (item: BookingCartItem) => {
-    const court = courts.find((candidate: any) => candidate.id === item.courtId);
-    const slot = court?.slots?.find((candidate: any) => candidate.id === item.slotId);
+    const court = courts.find((candidate) => candidate.id === item.courtId);
+    const slot = court?.slots?.find((candidate) => candidate.id === item.slotId);
     if (!court || !slot) return 0;
     return getBookingAmountForSlot(court, slot, item.bookingType);
   };
   const cartTotal = cartItems.reduce((total, item) => total + getCartItemRate(item), 0) + anyPicks.reduce((total, pick) => total + pick.amount, 0);
   const cartCount = cartItems.length + anyPicks.length;
+  // What checkout sends: courts chosen by name, and "any court" picks.
+  const orderItems: BookingOrderItem[] = [...cartItems, ...anyPicks.map(({ courtSetId, startTimeUTC }) => ({ courtSetId, startTimeUTC }))];
+  const checkout = useCheckoutQuote(turf?.id, orderItems, appliedCode, isAuthenticated);
+  const shownQuote = checkout.quote || checkout.lastQuote;
+  const payTotal = shownQuote && !checkout.loading ? shownQuote.total : cartTotal;
   const getCartItemDetails = (item: BookingCartItem) => {
-    const court = courts.find((candidate: any) => candidate.id === item.courtId);
-    const slot = court?.slots?.find((candidate: any) => candidate.id === item.slotId);
+    const court = courts.find((candidate) => candidate.id === item.courtId);
+    const slot = court?.slots?.find((candidate) => candidate.id === item.slotId);
     return { court, slot };
   };
 
@@ -337,6 +382,77 @@ const TurfDetails: React.FC = () => {
     setError('');
   };
 
+  const toSuccessData = (group: { bookings?: PaidBooking[] } | undefined, amount: number, offer: { title: string; discount: number } | null | undefined, testPayment = false): PaymentBookingData => ({
+    bookings: [...(group?.bookings || [])].sort(byStartTime).map((booking) => ({
+      booking,
+      courtName: booking.court?.name,
+      courtType: booking.court?.type,
+      date: toIsoDateKey(booking.slot?.startTimeUTC),
+      timeRange: getSlotTimeRange(booking.slot),
+      amount: booking.totalAmount,
+      bookingType: booking.bookingType
+    })),
+    turfName: turf?.name,
+    location: turf?.location,
+    mapsUrl: turf?.googleMapsUrl ?? undefined,
+    amount,
+    saved: offer ? { amount: offer.discount, title: offer.title } : null,
+    testPayment,
+  });
+
+  /** Show the payment result screen, and settle the list to match. */
+  const showPaymentResult = (outcome: PaymentOutcome) => {
+    setBookingStatus(outcome.kind === 'success' ? 'success' : null);
+    if (outcome.kind === 'success' || outcome.kind === 'refunding') {
+      setCartItems([]);
+      setAnyPicks([]);
+      setSelectedSlotId(null);
+    }
+    if (outcome.kind === 'success') setAppliedCode('');
+    setPaymentResult(outcome);
+  };
+
+  /** Ask the server whether a payment went through: game on, refund on its way, or not known yet. */
+  const settlePayment = async (order: PaidOrder, response: RazorpayResponse, note?: string): Promise<PaymentOutcome> => {
+    try {
+      const verified = await paymentService.verifyPayment({
+        bookingGroupId: order.bookingGroupId,
+        razorpay_order_id: response.razorpay_order_id,
+        razorpay_payment_id: response.razorpay_payment_id,
+        razorpay_signature: response.razorpay_signature,
+      });
+      unconfirmedPayment.current = null;
+      if (verified.bookingGroup?.bookingStatus !== 'CONFIRMED') return { kind: 'refunding', amount: order.displayAmount };
+      return { kind: 'success', data: toSuccessData(verified.bookingGroup, order.displayAmount, order.offer) };
+    } catch (verifyError) {
+      unconfirmedPayment.current = { order, response };
+      // No response at all: the browser lost its connection.
+      return { kind: 'unconfirmed', amount: order.displayAmount, offline: !(verifyError as { response?: unknown })?.response, note };
+    }
+  };
+
+  const checkPaymentAgain = async () => {
+    const pending = unconfirmedPayment.current;
+    if (!pending) return;
+    setCheckingPayment(true);
+    const outcome = await settlePayment(pending.order, pending.response, 'Still not confirmed. Try again in a minute, or check Bookings later.');
+    setCheckingPayment(false);
+    showPaymentResult(outcome);
+    fetchTurfDetails();
+  };
+
+  const closePaymentResult = useCallback(() => {
+    setPaymentResult(null);
+    unconfirmedPayment.current = null;
+  }, []);
+
+  const viewEntryPass = () => {
+    if (paymentResult?.kind !== 'success') return;
+    setSuccessBookingData(paymentResult.data);
+    setPaymentResult(null);
+    setIsSuccessModalOpen(true);
+  };
+
   const handleBooking = async () => {
     if (!isAuthenticated) {
       navigate('/login', {
@@ -352,22 +468,23 @@ const TurfDetails: React.FC = () => {
       });
       return;
     }
+    if (!turf) return;
     if (cartCount === 0) {
       setError('Add at least one time to your booking first.');
       return;
     }
 
     const selectedBookings = cartItems.map((item) => {
-      const court = courts.find((candidate: any) => candidate.id === item.courtId);
-      const slot = court?.slots?.find((candidate: any) => candidate.id === item.slotId);
+      const court = courts.find((candidate) => candidate.id === item.courtId);
+      const slot = court?.slots?.find((candidate) => candidate.id === item.slotId);
       return { item, court, slot };
     });
     if (selectedBookings.some(({ court, slot, item }) => !court || !slot || court.status !== 'ACTIVE' || (
       slot.startTimeUTC && new Date(slot.startTimeUTC).getTime() <= Date.now()
     ) || !(slot.status === 'AVAILABLE' || (slot.status === 'PARTIALLY_BOOKED' && item.bookingType === 'HALF' && court.allowHalfCourtBooking)))) {
       setCartItems((items) => items.filter((item) => {
-        const court = courts.find((candidate: any) => candidate.id === item.courtId);
-        const slot = court?.slots?.find((candidate: any) => candidate.id === item.slotId);
+        const court = courts.find((candidate) => candidate.id === item.courtId);
+        const slot = court?.slots?.find((candidate) => candidate.id === item.slotId);
         return Boolean(court && slot && court.status === 'ACTIVE' && new Date(slot.startTimeUTC).getTime() > Date.now()
           && (slot.status === 'AVAILABLE' || (slot.status === 'PARTIALLY_BOOKED' && item.bookingType === 'HALF' && court.allowHalfCourtBooking)));
       }));
@@ -383,7 +500,7 @@ const TurfDetails: React.FC = () => {
     }, {});
     const anyFits = Object.entries(anyWanted).every(([key, wanted]) => {
       const [courtSetId, start] = key.split('|');
-      const setCourts = courts.filter((court: any) => court.courtSetId === courtSetId);
+      const setCourts = courts.filter((court) => court.courtSetId === courtSetId);
       const row = setTimesForDate(setCourts, toIsoDateKey(start), Date.now(), chosenSlotIds).find((r) => r.start === start);
       return Boolean(row && row.free.length >= wanted);
     });
@@ -399,38 +516,19 @@ const TurfDetails: React.FC = () => {
     try {
       const order = await paymentService.createOrder({
         turfId: turf.id,
-        items: [...cartItems, ...anyPicks.map(({ courtSetId, startTimeUTC }) => ({ courtSetId, startTimeUTC }))],
+        items: orderItems,
+        ...(appliedCode ? { code: appliedCode } : {}),
       });
 
       if (order.mockPayment) {
-        setBookingStatus('success');
-        setSuccessBookingData({
-          bookings: [...(order.bookingGroup?.bookings || [])].sort(byStartTime).map((booking: any) => ({
-            booking,
-            courtName: booking.court?.name,
-            courtType: booking.court?.type,
-            date: toIsoDateKey(booking.slot?.startTimeUTC),
-            timeRange: getSlotTimeRange(booking.slot),
-            amount: booking.totalAmount,
-            bookingType: booking.bookingType
-          })),
-          turfId: turf.id,
-          turfName: turf.name,
-          location: turf.location,
-          mapsUrl: turf.googleMapsUrl,
-          amount: order.displayAmount,
-          testPayment: true,
-        });
-        setIsSuccessModalOpen(true);
-        setCartItems([]);
-        setAnyPicks([]);
-        setSelectedSlotId(null);
+        showPaymentResult({ kind: 'success', data: toSuccessData(order.bookingGroup, order.displayAmount, order.offer, true) });
         fetchTurfDetails();
         return;
       }
 
       const checkoutLoaded = await loadRazorpayCheckout();
-      if (!checkoutLoaded) {
+      const Razorpay = window.Razorpay;
+      if (!checkoutLoaded || !Razorpay) {
         await paymentService.cancelPayment(order.bookingGroupId, 'Could not load the payment gateway');
         throw new Error('Could not load the payment gateway. Please check your internet connection.');
       }
@@ -458,73 +556,31 @@ const TurfDetails: React.FC = () => {
             } catch (cancelError) {
               console.error(cancelError);
             } finally {
-              setBookingStatus(null);
+              showPaymentResult({ kind: 'cancelled', amount: order.displayAmount });
               fetchTurfDetails();
             }
           },
         },
-        handler: async (response: any) => {
-          try {
-            const verified = await paymentService.verifyPayment({
-              bookingGroupId: order.bookingGroupId,
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            });
-
-            if (verified.bookingGroup?.bookingStatus !== 'CONFIRMED') {
-              setBookingStatus(null);
-              setError('Payment was received after one or more selected holds expired. The payment is being refunded.');
-              setCartItems([]);
-              setAnyPicks([]);
-              fetchTurfDetails();
-              return;
-            }
-            setBookingStatus('success');
-            setSuccessBookingData({
-              bookings: [...(verified.bookingGroup.bookings || [])].sort(byStartTime).map((booking: any) => ({
-                booking,
-                courtName: booking.court?.name,
-                courtType: booking.court?.type,
-                date: toIsoDateKey(booking.slot?.startTimeUTC),
-                timeRange: getSlotTimeRange(booking.slot),
-                amount: booking.totalAmount,
-                bookingType: booking.bookingType
-              })),
-              turfId: turf.id,
-              turfName: turf.name,
-              location: turf.location,
-              mapsUrl: turf.googleMapsUrl,
-              amount: order.displayAmount,
-            });
-            setIsSuccessModalOpen(true);
-            setCartItems([]);
-            setAnyPicks([]);
-            setSelectedSlotId(null);
-            fetchTurfDetails();
-          } catch (verifyError: any) {
-            setError(apiErrorMessage(verifyError, 'Payment verification failed.'));
-            setBookingStatus(null);
-            fetchTurfDetails();
-          }
+        handler: async (response: RazorpayResponse) => {
+          showPaymentResult(await settlePayment(order, response));
+          fetchTurfDetails();
         },
       };
 
-      const razorpay = new window.Razorpay(options);
-      razorpay.on('payment.failed', async (response: any) => {
+      const razorpay = new Razorpay(options);
+      razorpay.on('payment.failed', async (response) => {
         try {
           await paymentService.cancelPayment(order.bookingGroupId, response?.error?.description || 'Payment failed');
         } catch (cancelError) {
           console.error(cancelError);
         } finally {
-          setError(response?.error?.description || 'Payment failed. Please try again.');
-          setBookingStatus(null);
+          showPaymentResult({ kind: 'failed', amount: order.displayAmount, reason: response?.error?.description || undefined });
           fetchTurfDetails();
         }
       });
       razorpay.open();
-    } catch (err: any) {
-      setError(apiErrorMessage(err, err.message || 'Failed to start payment.'));
+    } catch (err) {
+      setError(apiErrorMessage(err, (err as Error | undefined)?.message || 'Failed to start payment.'));
       setBookingStatus(null);
     }
   };
@@ -544,13 +600,15 @@ const TurfDetails: React.FC = () => {
     </main>
   );
 
+  if (!turf) return <LoadingScreen message="Gathering turf details..." />;
+
   const allSlots = selectedCourtIsActive ? selectedCourt?.slots || [] : [];
-  const isSlotInFuture = (slot: any) => new Date(slot.startTimeUTC).getTime() > currentTime;
-  const isSlotSelectable = (slot: any) => isSlotInFuture(slot) && (
+  const isSlotInFuture = (slot: Slot) => new Date(slot.startTimeUTC).getTime() > currentTime;
+  const isSlotSelectable = (slot: Slot) => isSlotInFuture(slot) && (
     slot.status === 'AVAILABLE' || (slot.status === 'PARTIALLY_BOOKED' && selectedCourt?.allowHalfCourtBooking)
   );
-  const slotsByDate: { [key: string]: any[] } = {};
-  allSlots.forEach((slot: any) => {
+  const slotsByDate: { [key: string]: Slot[] } = {};
+  allSlots.forEach((slot) => {
     const d = toIsoDateKey(slot.startTimeUTC);
     if (!isSlotInFuture(slot)) return;
     if (!slotsByDate[d]) slotsByDate[d] = [];
@@ -559,17 +617,17 @@ const TurfDetails: React.FC = () => {
 
   const availableDates = Object.keys(slotsByDate).sort();
   const currentDateSlots = selectedDate
-    ? [...(slotsByDate[selectedDate] || [])].sort((a: any, b: any) => new Date(a.startTimeUTC).getTime() - new Date(b.startTimeUTC).getTime())
+    ? [...(slotsByDate[selectedDate] || [])].sort((a, b) => new Date(a.startTimeUTC).getTime() - new Date(b.startTimeUTC).getTime())
     : [];
 
-  const morningSlots = currentDateSlots.filter((s: any) => getHourInIndia(s.startTimeUTC) < 12);
-  const afternoonSlots = currentDateSlots.filter((s: any) => {
+  const morningSlots = currentDateSlots.filter((s) => getHourInIndia(s.startTimeUTC) < 12);
+  const afternoonSlots = currentDateSlots.filter((s) => {
     const hour = getHourInIndia(s.startTimeUTC);
     return hour >= 12 && hour < 17;
   });
-  const eveningSlots = currentDateSlots.filter((s: any) => getHourInIndia(s.startTimeUTC) >= 17);
+  const eveningSlots = currentDateSlots.filter((s) => getHourInIndia(s.startTimeUTC) >= 17);
 
-  const selectedSlot = allSlots.find((s: any) => s.id === selectedSlotId);
+  const selectedSlot = allSlots.find((s) => s.id === selectedSlotId);
   const selectedSlotAmount = selectedCourtIsActive && selectedSlot
     ? getBookingAmountForSlot(selectedCourt, selectedSlot, bookingType)
     : null;
@@ -580,7 +638,7 @@ const TurfDetails: React.FC = () => {
     <div className={styles.cartPanel} aria-label="Selected booking times">
       <div className={styles.cartHeader}>
         <strong>Your times ({cartCount})</strong>
-        <span>Rs {cartTotal.toLocaleString('en-IN')}</span>
+        <OfferPrice before={cartTotal} after={payTotal} />
       </div>
       {anyPicks.map((pick, index) => (
         <div className={styles.cartRow} key={`${pick.courtSetId}-${pick.startTimeUTC}-${index}`}>
@@ -619,6 +677,15 @@ const TurfDetails: React.FC = () => {
           Add times from another court
         </button>
       )}
+      <CheckoutOffers
+        quote={shownQuote}
+        loading={checkout.loading}
+        error={checkout.error}
+        code={appliedCode}
+        onApplyCode={setAppliedCode}
+        onRemoveCode={() => setAppliedCode('')}
+        signedIn={isAuthenticated}
+      />
     </div>
   ) : null);
 
@@ -647,6 +714,7 @@ const TurfDetails: React.FC = () => {
                 <MapPin size={18} />
                 {turf.location}
               </p>
+              <OfferStrip offers={venueOffers} />
             </div>
 
             <div className={styles.headerActions}>
@@ -672,8 +740,8 @@ const TurfDetails: React.FC = () => {
                     await navigator.clipboard.writeText(window.location.href);
                     setShareNotice('Link copied to clipboard.');
                   }
-                } catch (shareError: any) {
-                  if (shareError?.name !== 'AbortError') setShareNotice('Could not share this turf. Please try again.');
+                } catch (shareError) {
+                  if ((shareError as Error | undefined)?.name !== 'AbortError') setShareNotice('Could not share this turf. Please try again.');
                 }
               }}>
                 <Share2 size={18} /> Share
@@ -697,6 +765,8 @@ const TurfDetails: React.FC = () => {
               {turf.status === 'ACTIVE' ? 'Open for booking' : `Status: ${turf.status}`}
             </div>
           </div>
+
+          <VenueOffers offers={venueOffers} />
 
           <div className={styles.description}>
             <h2>About this turf</h2>
@@ -734,8 +804,8 @@ const TurfDetails: React.FC = () => {
              <div className={styles.courtList}>
                 {visibleEntries.length > 0 ? visibleEntries.map((entry) => {
                   if (entry.kind === 'set') {
-                    const openCount = entry.courts.filter((c: any) => c.status === 'ACTIVE').length;
-                    const freeSlots = entry.courts.reduce((total: number, c: any) => total + (c.slots || []).filter((slot: any) =>
+                    const openCount = entry.courts.filter((c) => c.status === 'ACTIVE').length;
+                    const freeSlots = entry.courts.reduce((total: number, c) => total + (c.slots || []).filter((slot) =>
                       slot.status === 'AVAILABLE' && new Date(slot.startTimeUTC).getTime() > currentTime).length, 0);
                     const setRate = getCourtRateForDate(entry.courts[0], setDates(entry.courts, currentTime)[0] || todayIsoDate);
                     return (
@@ -785,7 +855,7 @@ const TurfDetails: React.FC = () => {
                     );
                   }
                   const court = entry.court;
-                  const availableSlotCount = court.slots?.filter((slot: any) =>
+                  const availableSlotCount = court.slots?.filter((slot) =>
                     (slot.status === 'AVAILABLE' || (slot.status === 'PARTIALLY_BOOKED' && court.allowHalfCourtBooking)) &&
                     new Date(slot.startTimeUTC).getTime() > currentTime
                   ).length || 0;
@@ -981,6 +1051,7 @@ const TurfDetails: React.FC = () => {
 
               <h3>Available Slots</h3>
               <p className={styles.slotSelectionHint}>Choose a time, then add it to your booking. You can select multiple times.</p>
+              <HappyHourNote slots={currentDateSlots.filter(isSlotSelectable)} />
               {currentDateSlots.length > 0 ? (
                 <>
                   {morningSlots.length > 0 && (
@@ -996,6 +1067,7 @@ const TurfDetails: React.FC = () => {
                             disabled={!isSlotBookable(slot) || !isSlotInFuture(slot)}
                           >
                             <span className={styles.slotTime}>{getSlotTimeRange(slot)}</span>
+                            {isSlotBookable(slot) && isSlotInFuture(slot) && <SlotOfferPrice offer={slot.offer} bookingType={bookingType} />}
                             {slot.status === 'PARTIALLY_BOOKED' && <span className={styles.slotState}>Half booked</span>}
                             {cartItems.some((item) => item.slotId === slot.id) && <span className={styles.slotState}>Added</span>}
                           </button>
@@ -1016,6 +1088,7 @@ const TurfDetails: React.FC = () => {
                             disabled={!isSlotBookable(slot) || !isSlotInFuture(slot)}
                           >
                             <span className={styles.slotTime}>{getSlotTimeRange(slot)}</span>
+                            {isSlotBookable(slot) && isSlotInFuture(slot) && <SlotOfferPrice offer={slot.offer} bookingType={bookingType} />}
                             {slot.status === 'PARTIALLY_BOOKED' && <span className={styles.slotState}>Half booked</span>}
                             {cartItems.some((item) => item.slotId === slot.id) && <span className={styles.slotState}>Added</span>}
                           </button>
@@ -1036,6 +1109,7 @@ const TurfDetails: React.FC = () => {
                             disabled={!isSlotBookable(slot) || !isSlotInFuture(slot)}
                           >
                             <span className={styles.slotTime}>{getSlotTimeRange(slot)}</span>
+                            {isSlotBookable(slot) && isSlotInFuture(slot) && <SlotOfferPrice offer={slot.offer} bookingType={bookingType} />}
                             {slot.status === 'PARTIALLY_BOOKED' && <span className={styles.slotState}>Half booked</span>}
                             {cartItems.some((item) => item.slotId === slot.id) && <span className={styles.slotState}>Added</span>}
                           </button>
@@ -1089,7 +1163,8 @@ const TurfDetails: React.FC = () => {
               <strong>{cartCount} time{cartCount === 1 ? '' : 's'} selected</strong>
             </div>
             <div className={styles.footerTotal}>
-              Total amount: <span>Rs {cartTotal.toLocaleString('en-IN')}</span>
+              Total amount:{' '}
+              <OfferPrice before={cartTotal} after={payTotal} className={styles.footerPrice} />
             </div>
           </div>
           <button
@@ -1103,6 +1178,15 @@ const TurfDetails: React.FC = () => {
           </button>
         </div>
       )}
+      <PaymentResult
+        outcome={paymentResult}
+        onClose={closePaymentResult}
+        // Failed or cancelled: the times are still in the list, so pay for them again.
+        onRetry={() => { setPaymentResult(null); void handleBooking(); }}
+        onViewPass={viewEntryPass}
+        onCheckAgain={() => void checkPaymentAgain()}
+        checking={checkingPayment}
+      />
       <BookingDetailsModal 
         isOpen={isSuccessModalOpen}
         onClose={() => setIsSuccessModalOpen(false)}

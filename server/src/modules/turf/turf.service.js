@@ -5,6 +5,7 @@ import { capacityResourceKey, ensureCapacityWindow, ensureCapacityWindows, lockC
 import { httpError } from '../../core/utils/http-error.js';
 import { compareCourtNames, nextCourtNames } from './court-set.utils.js';
 import { MAX_COURTS_PER_SET } from './turf.validation.js';
+import { markHappyHourSlots, venueOfferHeadlines } from '../offer/offer.service.js';
 
 const COURT_UPDATE_FIELDS = new Set([
   'name', 'type', 'pricePerHour', 'weekendPricePerHour', 'allowHalfCourtBooking',
@@ -120,7 +121,12 @@ const copySlotsToLinkedCourt = async (tx, sourceCourtId, targetCourtId, sharedCo
  */
 export const getAllTurfs = async ({ search, sport, limit, offset = 0 } = {}) => {
   const turfs = await turfRepo.findAllTurfs({ search, sport, limit: limit ?? turfRepo.MAX_LIST_TURFS, offset });
-  const total = limit !== undefined ? await turfRepo.countListedTurfs({ search, sport }) : null;
+  const [total, headlines] = await Promise.all([
+    limit !== undefined ? turfRepo.countListedTurfs({ search, sport }) : null,
+    venueOfferHeadlines(turfs.map((turf) => turf.id)),
+  ]);
+  // Short lines about the venue's offers, for the venue cards.
+  for (const turf of turfs) turf.offers = headlines.get(turf.id) || [];
   return { turfs, total };
 };
 
@@ -131,12 +137,14 @@ export const getTurfDetails = async (id) => {
     error.status = 404;
     throw error;
   }
+  await markHappyHourSlots(turf.id, turf.courts);
   return turf;
 };
 
 export const getTurfDayAvailability = async (id, date) => {
   const availability = await turfRepo.findTurfDayAvailability(id, date);
   if (!availability) throw httpError(404, 'Turf not found');
+  await markHappyHourSlots(id, availability.courts);
   return availability;
 };
 

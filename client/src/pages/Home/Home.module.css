@@ -643,3 +643,7 @@
     justify-content: center;
   }
 }
+
+/* Offers: the platform's offer above the venues, and one line per venue card */
+.offerBanner { position: relative; z-index: 2; margin-bottom: 1.5rem; }
+.offerLine { margin: 0.1rem 0 0.7rem; }

@@ -15,6 +15,9 @@
     "noEmit": true,
     "jsx": "react-jsx",
 
+    /* The mobile app's cricket engine, shared with the live match viewer (see vite.config.ts) */
+    "paths": { "@cricket/*": ["../mobile/src/features/match-scoring/*"] },
+
     /* Linting */
     "noUnusedLocals": true,
     "noUnusedParameters": true,

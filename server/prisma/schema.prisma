@@ -8,29 +8,35 @@ datasource db {
 }
 
 model User {
-  id                 String         @id @default(uuid())
+  id                 String             @id @default(uuid())
   name               String
-  email              String         @unique
+  email              String             @unique
   passwordHash       String
-  role               Role           @default(USER)
-  isActive           Boolean        @default(true)
+  role               Role               @default(USER)
+  isActive           Boolean            @default(true)
   phone              String?
   emailVerifiedAt    DateTime?
   emailOtpHash       String?
   emailOtpExpiresAt  DateTime?
-  emailOtpAttempts   Int            @default(0)
+  emailOtpAttempts   Int                @default(0)
   emailOtpLastSentAt DateTime?
   /// Razorpay customer for saved payment methods at checkout (created on first payment).
   razorpayCustomerId String?
   /// Bumped on every password change or admin sign-out; tokens carrying an older value stop working.
-  sessionVersion     Int            @default(0)
+  sessionVersion     Int                @default(0)
+  /// Why and when sessions last ended, for the "Signed out" screen on the devices it signed out.
+  sessionEndReason   SessionEndReason?
+  sessionEndedAt     DateTime?
   deletedAt          DateTime?
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
   bookings           Booking[]
   bookingGroups      BookingGroup[]
-  turfs              Turf[]         @relation("OwnerTurfs")
+  turfs              Turf[]             @relation("OwnerTurfs")
   passwordReset      PasswordResetCode?
+  liveMatches        LiveMatch[]
+  chatConversations  ChatConversation[]
+  pushTokens         PushToken[]
 
   /// Created by migration 20261023000300_super_admin_account_deletion.
   @@index([deletedAt])
@@ -111,6 +117,7 @@ model Turf {
   courts          Court[]
   capacityWindows CapacityWindow[]
   courtSets       CourtSet[]
+  offers          Offer[]
   owner           User             @relation("OwnerTurfs", fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@index([ownerId])
@@ -199,33 +206,45 @@ model Slot {
 }
 
 model Booking {
-  id             String        @id @default(uuid())
+  id                 String        @id @default(uuid())
   // Entry pass. Every booking in a multi-slot BookingGroup shares one code, so it is not unique per row.
-  bookingCode    String?
-  userId         String?
-  turfId         String
-  courtId        String
-  slotId         String
-  paymentStatus  PaymentStatus @default(PENDING)
-  bookingStatus  BookingStatus @default(PENDING)
-  totalAmount    Float
-  bookingType    BookingType   @default(FULL)
-  courtUnits     Int           @default(2)
-  paymentTxId    String?
-  isOffline      Boolean       @default(false)
-  guestName      String?
-  guestPhone     String?
-  guestEmail     String?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  expiresAt      DateTime?
-  bookingGroupId String?
-  court          Court         @relation(fields: [courtId], references: [id], onDelete: Cascade)
-  slot           Slot          @relation(fields: [slotId], references: [id], onDelete: Cascade)
-  turf           Turf          @relation(fields: [turfId], references: [id], onDelete: Cascade)
-  user           User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  payment        Payment?
-  bookingGroup   BookingGroup? @relation(fields: [bookingGroupId], references: [id], onDelete: Cascade)
+  bookingCode        String?
+  userId             String?
+  turfId             String
+  courtId            String
+  slotId             String
+  paymentStatus      PaymentStatus @default(PENDING)
+  bookingStatus      BookingStatus @default(PENDING)
+  totalAmount        Float
+  bookingType        BookingType   @default(FULL)
+  courtUnits         Int           @default(2)
+  paymentTxId        String?
+  isOffline          Boolean       @default(false)
+  guestName          String?
+  guestPhone         String?
+  guestEmail         String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  expiresAt          DateTime?
+  bookingGroupId     String?
+  /// This booking's share of the offer discount (totalAmount is what was paid; price before = totalAmount + discountAmount).
+  discountAmount     Float         @default(0)
+  discountFundedBy   OfferFunder?
+  /// When the venue checked this booking in at the gate (owner scanned or typed the entry pass).
+  checkedInAt        DateTime?
+  /// Who cancelled it and why ("Rain", "Maintenance", …); null while it stands.
+  cancelledBy        CancelledBy?
+  cancelReason       String?
+  /// Times the player moved it to another slot, and where it was before the last move.
+  rescheduleCount    Int           @default(0)
+  movedFromStartUTC  DateTime?
+  movedFromCourtName String?
+  court              Court         @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  slot               Slot          @relation(fields: [slotId], references: [id], onDelete: Cascade)
+  turf               Turf          @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  user               User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payment            Payment?
+  bookingGroup       BookingGroup? @relation(fields: [bookingGroupId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([turfId])
@@ -237,21 +256,29 @@ model Booking {
 }
 
 model BookingGroup {
-  id            String        @id @default(uuid())
-  userId        String
-  turfId        String
-  totalAmount   Float
-  bookingStatus BookingStatus @default(PENDING)
-  paymentStatus PaymentStatus @default(PENDING)
-  expiresAt     DateTime
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  turf          Turf          @relation(fields: [turfId], references: [id], onDelete: Cascade)
-  bookings      Booking[]
-  payment       Payment?
+  id               String        @id @default(uuid())
+  userId           String
+  turfId           String
+  totalAmount      Float
+  bookingStatus    BookingStatus @default(PENDING)
+  paymentStatus    PaymentStatus @default(PENDING)
+  expiresAt        DateTime
+  /// The offer used (one per booking), as it was at checkout. totalAmount is after the discount.
+  offerId          String?
+  offerTitle       String?
+  offerCode        String?
+  discountAmount   Float         @default(0)
+  discountFundedBy OfferFunder?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  user             User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  turf             Turf          @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  offer            Offer?        @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  bookings         Booking[]
+  payment          Payment?
 
   @@index([userId, createdAt])
+  @@index([offerId, bookingStatus])
   @@index([bookingStatus, expiresAt])
   @@index([turfId])
 }
@@ -316,6 +343,45 @@ model EmailOutbox {
   lastError           String?
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
+
+  @@index([status, nextAttemptAt])
+}
+
+/// A phone that gets push notifications for an account (Expo push token). Saved by the app at
+/// launch and sign-in; a token not seen again since the account's sessions last ended is skipped.
+model PushToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  platform  String
+  createdAt DateTime @default(now())
+  /// Last time the app reported this token (every launch and sign-in).
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([updatedAt])
+}
+
+/// Push notifications waiting to be sent, written in the same transaction as the change they
+/// describe (like EmailOutbox), then sent by the background worker with retries.
+model PushOutbox {
+  id                  String            @id @default(uuid())
+  eventKey            String            @unique
+  userId              String
+  title               String
+  body                String
+  data                Json?
+  status              EmailOutboxStatus @default(PENDING)
+  attempts            Int               @default(0)
+  nextAttemptAt       DateTime          @default(now())
+  processingStartedAt DateTime?
+  sentAt              DateTime?
+  /// How many phones it went to (0 when the account has none).
+  deviceCount         Int?
+  lastError           String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   @@index([status, nextAttemptAt])
 }
@@ -400,6 +466,15 @@ enum BookingStatus {
   CANCELLED
 }
 
+/// Who cancelled a booking: the player, the venue (owner), a TurfArena admin, or the system
+/// (an unpaid checkout that was closed, failed or ran out of time).
+enum CancelledBy {
+  PLAYER
+  VENUE
+  ADMIN
+  SYSTEM
+}
+
 enum PaymentStatus {
   PENDING
   SUCCESS
@@ -433,4 +508,205 @@ enum EmailNotificationType {
   BOOKING_CANCELLED
   REFUND_PROCESSED
   REFUND_FAILED
+  BOOKING_RESCHEDULED
+}
+
+/// A cricket match scored live from a booking. The scorer's phone keeps its own copy and
+/// uploads the whole match after each change; anyone logged in with the code can watch.
+/// The server never reads the cricket inside `state`: the apps render it.
+model LiveMatch {
+  id         String          @id @default(uuid())
+  /// The match's id on the scorer's phone (unique per scorer).
+  clientId   String
+  /// Six characters players type to watch (never expires).
+  code       String          @unique
+  scorerId   String
+  /// Booking group id for multi-slot bookings, otherwise the booking id.
+  bookingKey String
+  /// The phone's saved match (ScoredMatch JSON), undo snapshots removed.
+  state      Json
+  /// Small listing fields the phone sends with each upload: title, score line, result, turf.
+  summary    Json
+  status     LiveMatchStatus @default(LIVE)
+  /// Goes up by one with each accepted upload; an upload must name the version it builds on.
+  version    Int             @default(1)
+  /// The phone's id for the content of the last accepted upload, so a retried upload is recognised.
+  rev        String
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  scorer     User            @relation(fields: [scorerId], references: [id], onDelete: Cascade)
+
+  @@unique([scorerId, clientId])
+  @@index([scorerId, updatedAt])
+  @@index([bookingKey])
+}
+
+enum LiveMatchStatus {
+  LIVE
+  DONE
+}
+
+/// A discount players get at checkout. Platform offers are made by the super admin and paid by the
+/// platform; venue offers are made by an owner, for one of their venues, and paid by the owner.
+/// A booking uses at most one offer; its uses are the booking groups that are not cancelled.
+model Offer {
+  id             String         @id @default(uuid())
+  kind           OfferKind
+  fundedBy       OfferFunder
+  /// One venue, or every venue (platform offers only).
+  turfId         String?
+  title          String
+  /// Coupon codes only: upper case, unique across the platform.
+  code           String?        @unique
+  /// Coupon codes only: shown on the venue page, or kept private (shared by the owner).
+  showCode       Boolean        @default(true)
+  discountType   DiscountType
+  discountValue  Float
+  /// Percent offers: the most one booking can save.
+  maxDiscount    Float?
+  /// The booking must cost at least this much (before the discount).
+  minAmount      Float?
+  /// LOYALTY: every N played bookings at the venue earns one discounted booking.
+  everyN         Int?
+  /// NEW_PLAYER: the player's first N bookings (on the platform, or at the venue).
+  firstN         Int?
+  /// HAPPY_HOURS: days (0 = Sunday, IST) and minutes of the day [startMinute, endMinute) a slot must start in.
+  daysOfWeek     Int[]          @default([])
+  startMinute    Int?
+  endMinute      Int?
+  /// LONG_BOOKING: at least this many hours in one booking.
+  minHours       Float?
+  /// Only these sports (empty: every sport).
+  sports         CourtType[]    @default([])
+  startsAt       DateTime?
+  endsAt         DateTime?
+  totalLimit     Int?
+  perPlayerLimit Int?
+  isActive       Boolean        @default(true)
+  /// Paused by the super admin: the owner cannot turn it back on.
+  blockedByAdmin Boolean        @default(false)
+  /// Ended offers stay for the history of bookings that used them.
+  endedAt        DateTime?
+  createdById    String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  turf           Turf?          @relation(fields: [turfId], references: [id], onDelete: Cascade)
+  bookingGroups  BookingGroup[]
+
+  @@index([turfId, isActive])
+  @@index([fundedBy, createdAt])
+}
+
+/// What owners may offer, per kind of offer (set by the super admin). A missing row uses the default.
+model OwnerOfferRule {
+  kind        OfferKind @id
+  enabled     Boolean
+  /// The largest percent an owner's offer of this kind may give, and the most it may take off one booking (₹).
+  maxPercent  Float
+  maxAmount   Float
+  updatedById String?
+  updatedAt   DateTime  @updatedAt
+}
+
+/// Player cancellation refunds: cancelling at least `hoursBefore` hours before the game refunds `percent`
+/// of what was paid (the step with the most hours that fits). Later than every step: no refund.
+/// No rows: a full refund until the cancel cutoff.
+model RefundStep {
+  hoursBefore Float    @id
+  percent     Float
+  updatedAt   DateTime @updatedAt
+}
+
+/// Why every session of an account was ended (shown on the devices that were signed out).
+enum SessionEndReason {
+  PASSWORD_CHANGED
+  PASSWORD_RESET_BY_ADMIN
+  SIGNED_OUT_BY_ADMIN
+}
+
+enum OfferKind {
+  COUPON
+  LOYALTY
+  NEW_PLAYER
+  HAPPY_HOURS
+  LONG_BOOKING
+}
+
+enum OfferFunder {
+  PLATFORM
+  OWNER
+}
+
+enum DiscountType {
+  FLAT
+  PERCENT
+}
+
+/// A chat with the in-app assistant (server/src/modules/chat). One account's; deleted with it,
+/// and by the background worker 90 days after its last message.
+model ChatConversation {
+  id            String        @id @default(uuid())
+  userId        String
+  /// The account's role when the chat started: the assistant's help and lookups follow it.
+  role          Role
+  /// The Claude model the chat started with; the whole chat keeps it.
+  model         String
+  /// The first message, cut short.
+  title         String
+  /// Set while a reply is being written so a second message waits; a stale value is ignored.
+  replyingUntil DateTime?
+  createdAt     DateTime      @default(now())
+  lastMessageAt DateTime      @default(now())
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages      ChatMessage[]
+
+  @@index([userId, lastMessageAt])
+  @@index([lastMessageAt])
+}
+
+/// One message of a chat as Claude's API sees it (the player's text, the app's time note, replies,
+/// lookups and their results), in order. `content` is replayed to Claude unchanged.
+model ChatMessage {
+  id               String           @id @default(uuid())
+  conversationId   String
+  /// Position in the chat (0, 1, 2, ...).
+  seq              Int
+  apiRole          ChatApiRole
+  content          Json
+  /// What the apps show: the person's text, or the whole reply of a turn (on its last message).
+  /// Null for lookups, their results and the app's notes.
+  visibleText      String?
+  /// Buttons the reply carries (open a venue, a booking, an admin section ...).
+  cards            Json?
+  /// The lookups this reply used (for admins; never their results).
+  toolNames        String[]         @default([])
+  /// Reply details, on assistant messages: model, why it stopped, tokens and estimated cost.
+  model            String?
+  stopReason       String?
+  inputTokens      Int              @default(0)
+  outputTokens     Int              @default(0)
+  cacheReadTokens  Int              @default(0)
+  cacheWriteTokens Int              @default(0)
+  costUsd          Float            @default(0)
+  latencyMs        Int?
+  /// What went wrong with the reply (a code, never message text).
+  error            String?
+  feedback         ChatFeedback?
+  createdAt        DateTime         @default(now())
+  conversation     ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, seq])
+  @@index([createdAt])
+  @@index([feedback, createdAt])
+}
+
+enum ChatApiRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum ChatFeedback {
+  UP
+  DOWN
 }

@@ -129,6 +129,9 @@ export const findTurfDayAvailability = async (id, istDate, now = new Date()) => 
         where: { status: 'ACTIVE' },
         select: {
           id: true,
+          // For the happy-hours prices on the slot grid (the same amounts as checkout).
+          type: true, pricePerHour: true, weekendPricePerHour: true, halfCourtPricePerHour: true,
+          halfCourtWeekendPricePerHour: true, allowHalfCourtBooking: true,
           slots: {
             where: { startTimeUTC: { gt: from, lt: dayEnd } },
             select: PUBLIC_SLOT_FIELDS,

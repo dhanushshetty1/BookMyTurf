@@ -16,13 +16,28 @@ export interface TurfStart {
  * The court the player came for (`requestedCourtId`), else the one they last booked here,
  * else the only one there is; on its first date with an open slot. With `requestedTime`
  * ("HH:mm"), the first future day that time is free on that court instead, with the slot.
+ * The assistant's buttons ask for an exact slot (`requestedSlotId`) or a court set (`requestedSetId`).
  */
 export function initialSelection(
   turf: any,
-  { requestedCourtId, lastCourtId, requestedTime, now }: { requestedCourtId?: string | null; lastCourtId?: string | null; requestedTime?: string | null; now: number },
+  { requestedCourtId, lastCourtId, requestedTime, requestedSlotId, requestedSetId, now }: {
+    requestedCourtId?: string | null; lastCourtId?: string | null; requestedTime?: string | null;
+    requestedSlotId?: string | null; requestedSetId?: string | null; now: number;
+  },
 ): TurfStart {
   const active = (turf?.courts || []).filter((c: any) => c.status === 'ACTIVE');
   const entries = groupCourts(active, turf?.courtSets);
+  if (requestedSetId) {
+    const set = entries.find((e) => e.kind === 'set' && e.set.id === requestedSetId);
+    if (set && set.kind === 'set') return { setId: set.set.id };
+  }
+  if (requestedSlotId) {
+    for (const e of entries) {
+      if (e.kind !== 'court') continue;
+      const slot = ((e.court as any).slots || []).find((s: any) => s.id === requestedSlotId && s.status === 'AVAILABLE' && Date.parse(s.startTimeUTC) > now);
+      if (slot) return { courtId: e.court.id, date: toIsoDateKey(slot.startTimeUTC), slot };
+    }
+  }
   const entryFor = (courtId?: string | null) => (courtId
     ? entries.find((e) => (e.kind === 'set' ? e.courts.some((c: any) => c.id === courtId) : e.court.id === courtId))
     : undefined);

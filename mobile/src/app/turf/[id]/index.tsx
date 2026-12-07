@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, Share, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,6 +6,9 @@ import { Bath, CalendarClock, Car, CheckCircle, Clock, Coffee, MapPin, Navigatio
 import { Button, Chip, EmptyState, Skeleton } from '../../../components/ui';
 import { TurfHero } from '../../../components/turf/TurfHero';
 import { CourtRow } from '../../../components/turf/CourtRow';
+import { VenueOffers } from '../../../components/offers/VenueOffers';
+import { OfferStrip } from '../../../components/offers/OfferStrip';
+import { useVenueOffers } from '../../../components/offers/useVenueOffers';
 import { BookingBar, BOOKING_BAR_HEIGHT } from '../../../components/booking/BookingBar';
 import { colors, fonts, radius, space, type, createStyles } from '../../../components/ui/theme';
 import { useTheme } from '../../../components/ui/useTheme';
@@ -37,6 +40,10 @@ export default function VenueScreen() {
   const now = useNow();
   const [refreshing, setRefreshing] = useState(false);
   const [sport, setSport] = useState('All');
+  // The offer strip near the top scrolls down to the offers list.
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const offersY = useRef(0);
+  const venueOffers = useVenueOffers(id);
 
   // The turf (often already loaded when its card was touched) and its card from the list for
   // an instant header while it loads.
@@ -82,6 +89,7 @@ export default function VenueScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={{ paddingBottom: (rows.length ? BOOKING_BAR_HEIGHT : 0) + Math.max(insets.bottom, space.md) + space.xl }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await source.refresh(); setRefreshing(false); }} tintColor={colors.accent} />}
@@ -89,6 +97,12 @@ export default function VenueScreen() {
         <TurfHero turf={turf} topInset={insets.top} onBack={() => router.back()} onShare={share} />
 
         <View style={styles.content}>
+          {venueOffers.length ? (
+            <View style={{ marginBottom: space.md }}>
+              <OfferStrip offers={venueOffers} onPress={() => scrollRef.current?.scrollTo({ y: Math.max(0, offersY.current - space.lg), animated: true })} />
+            </View>
+          ) : null}
+
           {/* Where and when */}
           <View style={styles.card}>
             <View style={styles.line}>
@@ -148,6 +162,8 @@ export default function VenueScreen() {
               <EmptyState icon={Clock} title="Closed for online booking" message="The owner has temporarily closed all courts here. Check back later or choose another turf." />
             </View>
           )}
+
+          <VenueOffers offers={venueOffers} onLayout={(event) => { offersY.current = event.nativeEvent.layout.y; }} />
 
           {/* Facilities */}
           {turf.facilities?.length ? (

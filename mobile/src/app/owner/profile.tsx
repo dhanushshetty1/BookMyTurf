@@ -1,28 +1,21 @@
 import React, { useCallback, useState } from 'react';
-import { Share, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
 import { ArrowLeft, Building2, Clock, Edit2, KeyRound, LogOut, MapPin, Pencil, Phone, Share2, ShieldCheck } from 'lucide-react-native';
 import { Alert, Button, Display, IconButton, Screen, SummaryStrip, TurfStatusBadge } from '../../components/ui';
 import { ThemePicker } from '../../components/profile/ThemePicker';
+import { NotificationsGroup } from '../../components/profile/NotificationsGroup';
+import { showAccountMoment } from '../../components/launch/AccountMoments';
 import { ChangePasswordSheet, EditProfileSheet, type Profile } from '../../components/profile/AccountSheets';
 import { AppVersionFooter, Group, IdentityCard, MenuRow } from '../../components/profile/ProfileParts';
 import { TurfFormSheet } from '../../components/owner/TurfFormSheet';
 import { colors, radius, space, type, createStyles } from '../../components/ui/theme';
 import { useTheme } from '../../components/ui/useTheme';
 import { authService, bookingService, turfService } from '../../services';
-import { loginSuccess, logout, useAppDispatch, useAppSelector } from '../../store';
-import { WEB_URL } from '../../lib/config';
+import { loginSuccess, useAppDispatch, useAppSelector } from '../../store';
+import { shareTurf } from '../../components/owner/VenueLiveMoment';
+import { useLogoutConfirm } from '../../components/auth/useLogoutConfirm';
 import { formatTime, rupees } from '../../utils/format';
-
-/** What players get when the owner shares their turf: a booking link when the website is configured. */
-const shareTurf = (turf: any) => Share.share({
-  title: turf.name,
-  message: [
-    `Book a slot at ${turf.name}${turf.location ? `, ${turf.location}` : ''} on TurfArena.`,
-    WEB_URL ? `${WEB_URL}/turfs/${turf.id}` : null,
-    turf.googleMapsUrl || null,
-  ].filter(Boolean).join('\n'),
-}).catch(() => undefined);
 
 /** The owner's own profile: account, venue, the last 7 days at a glance, settings. */
 export default function OwnerProfileScreen() {
@@ -35,6 +28,7 @@ export default function OwnerProfileScreen() {
   const [week, setWeek] = useState<{ games: number; revenue: number } | null>(null);
   const [sheet, setSheet] = useState<'edit' | 'password' | 'turf' | null>(null);
   const [notice, setNotice] = useState('');
+  const { askLogout, logoutDialog } = useLogoutConfirm();
 
   const load = useCallback(() => {
     let alive = true;
@@ -109,9 +103,11 @@ export default function OwnerProfileScreen() {
         <MenuRow icon={KeyRound} label="Change password" onPress={() => { setNotice(''); setSheet('password'); }} />
       </Group>
 
+      <NotificationsGroup owner />
+
       <Group title="Appearance" plain><ThemePicker /></Group>
 
-      <Button title="Log out" icon={LogOut} variant="secondary" onPress={() => dispatch(logout())} style={{ marginTop: space.xl }} />
+      <Button title="Log out" icon={LogOut} variant="secondary" onPress={askLogout} style={{ marginTop: space.xl }} />
 
       <View style={styles.closeNote}>
         <ShieldCheck size={16} color={colors.muted} />
@@ -122,8 +118,9 @@ export default function OwnerProfileScreen() {
       <AppVersionFooter />
 
       {sheet === 'edit' ? <EditProfileSheet profile={profile} onClose={() => setSheet(null)} onSaved={onSaved} /> : null}
-      {sheet === 'password' ? <ChangePasswordSheet onClose={() => setSheet(null)} onChanged={() => { setSheet(null); setNotice('Password changed. You’ve been signed out on your other devices.'); }} /> : null}
+      {sheet === 'password' ? <ChangePasswordSheet onClose={() => setSheet(null)} onChanged={() => { setSheet(null); showAccountMoment({ kind: 'password', via: 'change', at: new Date().toISOString() }); }} /> : null}
       {sheet === 'turf' ? <TurfFormSheet visible turf={turf} onClose={() => setSheet(null)} onSaved={load} /> : null}
+      {logoutDialog}
     </Screen>
   );
 }

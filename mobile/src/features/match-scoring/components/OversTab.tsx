@@ -3,26 +3,12 @@ import { ScrollView, Text, View } from 'react-native';
 import { Segmented } from '../../../components/ui';
 import { colors, fonts, radius, space, type, createStyles } from '../../../components/ui/theme';
 import { useTheme } from '../../../components/ui/useTheme';
-import { innings1BattingTeam, inningsOvers, liveOvers, otherTeam, type Match, type OversView } from '../engine/index.ts';
+import type { Match } from '../engine/index.ts';
+import { inningsList } from '../overs';
 import { teamLabel } from '../teams';
 import type { ScoredMatch } from '../types';
 import { BallChip, EmptyBall } from './BallChip';
 import { OversChart } from './OversChart';
-
-/** Each innings' overs, newest first; the innings in progress comes from the live view (with its open over). */
-function inningsList(match: Match): OversView[] {
-  const first = innings1BattingTeam(match);
-  const list: OversView[] = [];
-  [match.inn1, match.inn2].forEach((inn, i) => {
-    if (i === 1 && !inn.ballLog.length && !(match.innings === 1 && match.phase === 'play')) return;
-    if (match.phase === 'play' && match.innings === i) list.push(liveOvers(match));
-    else {
-      const view = inningsOvers(inn, i === 0 ? first : otherTeam(first));
-      list.push({ ...view, rows: [...view.rows].reverse() });
-    }
-  });
-  return list;
-}
 
 /** Overs tab: runs per over, then every over with its balls and the score after it. */
 export const OversTab: React.FC<{ record: ScoredMatch; match: Match }> = ({ record, match }) => {

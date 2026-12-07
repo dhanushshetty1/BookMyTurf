@@ -1,0 +1,15 @@
+/* Welcome and reward screens (mobile/design/gate-and-account-moments 35–36). */
+.ticket { background: var(--fill); color: var(--on-fill); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 4px; }
+.ticketHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ticketKind { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.tag { background: var(--on-fill); color: var(--fill); border-radius: 4px; padding: 3px 8px; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.ticketBig { font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-style: italic; font-size: 44px; line-height: 1.05; text-transform: uppercase; }
+.ticketSub { font-size: 13px; font-weight: 600; }
+.steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.steps li { border: 1px solid var(--line); background: var(--surf); border-radius: 10px; padding: 12px; font-size: 13px; color: var(--muted); }
+.steps strong { display: block; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-style: italic; font-size: 20px; color: var(--ink); }
+.cardNote { font-size: 13px; font-weight: 700; color: var(--ink); }
+.bars { display: flex; gap: 6px; }
+.bars i { flex: 1; height: 8px; border-radius: 2px; border: 1px solid var(--line2); transform: skewX(-12deg); }
+.bars .barOn { background: var(--fill); border-color: var(--ink); }
+.lines { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }

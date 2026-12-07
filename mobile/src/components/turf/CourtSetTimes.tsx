@@ -7,6 +7,7 @@ import { useTheme } from '../ui/useTheme';
 import { rupees, slotTimeRange } from '../../utils/format';
 import { bookingAmountForSlot } from '../../utils/pricing';
 import type { SetTime } from '../../utils/courtSets';
+import { SlotOfferPrice } from '../offers/SlotOfferPrice';
 
 /** "Any court" in the cart: the server books a free court of the set at this time. */
 export type AnyCourtPick = { courtSetId: string; startTimeUTC: string; endTimeUTC: string; amount: number };
@@ -63,7 +64,8 @@ export const CourtSetTimes: React.FC<{
                 <Text style={[styles.free, full && { color: colors.danger }]}>
                   {full ? 'Full' : picked ? `${picked} added` : `${available} of ${row.total} free`}
                 </Text>
-                {amount !== null ? <Text style={type.small}>{rupees(amount)}</Text> : null}
+                {sample?.slot.offer && !full ? <SlotOfferPrice offer={sample.slot.offer} bookingType="FULL" amount={amount} />
+                  : amount !== null ? <Text style={type.small}>{rupees(amount)}</Text> : null}
               </View>
               {isOpen ? <ChevronUp size={18} color={colors.muted} /> : <ChevronDown size={18} color={colors.muted} />}
             </Pressable>

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { primaryClientUrl } from '../config/client-origins.js';
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
 
@@ -48,7 +49,7 @@ export const sendPasswordResetCode = async ({ to, name, code, minutes, byAdmin =
 };
 
 export const sendOwnerInvitation = async ({ to, name, turfName, token, expiresAt }) => {
-  const clientUrl = process.env.CLIENT_URL;
+  const clientUrl = primaryClientUrl();
   if (!clientUrl || clientUrl === '*') throw new Error('CLIENT_URL must be a specific web origin to send owner invitations.');
   let registrationUrl;
   try {
@@ -94,7 +95,8 @@ export const sendEmailNotification = async (notification) => {
     PAYMENT_FAILED: 'Your TurfArena payment could not be completed',
     BOOKING_CANCELLED: 'Your TurfArena booking was cancelled',
     REFUND_PROCESSED: 'Your TurfArena refund was processed',
-    REFUND_FAILED: 'An update about your TurfArena refund'
+    REFUND_FAILED: 'An update about your TurfArena refund',
+    BOOKING_RESCHEDULED: 'Your TurfArena booking was moved'
   };
   const subject = subjectByType[notification.type];
   if (!subject) throw new Error(`Unsupported notification type: ${notification.type}`);
@@ -110,6 +112,7 @@ export const sendEmailNotification = async (notification) => {
     BOOKING_CANCELLED: `Your booking${context} was cancelled.`,
     REFUND_PROCESSED: `Your refund${context} has been confirmed as processed by the payment provider.`,
     REFUND_FAILED: `The payment provider reported an issue processing your refund${context}. Our team will reconcile it; this email does not confirm a refund.`,
+    BOOKING_RESCHEDULED: `Your booking${context} was moved. Your entry pass stays the same; here is the new time.`,
   };
   const intro = introByType[notification.type];
   const greeting = data.name ? `Hello ${data.name},\n\n` : '';

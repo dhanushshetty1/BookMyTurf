@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import prisma from '../../core/config/db.js';
 import { sendOwnerInvitation } from '../../core/services/email.service.js';
 import { generateToken } from '../auth/auth.service.js';
+import { logger } from '../../core/config/logger.js';
 
 const pageOptions = ({ page = 1, pageSize = 25 }) => {
   const safePage = Math.min(1_000_000, Math.max(1, Math.floor(Number(page) || 1)));
@@ -85,7 +86,7 @@ const activateOwnerApplicationDirectly = async (applicationId) => {
       throw applicationConflict('This email is already connected to an account that cannot be converted to an owner.');
     }
     await tx.ownerApplication.update({ where: { id: application.id }, data: { status: 'COMPLETED', inviteTokenHash: null, inviteExpiresAt: null, invitedAt: new Date(), completedAt: new Date() } });
-    console.warn(`[dev] Owner application for ${user.email} activated directly (no email sent).`);
+    logger.warn(`[dev] Owner application for ${user.email} activated directly (no email sent).`);
     return {
       status: 'COMPLETED',
       activatedDirectly: true,
@@ -118,7 +119,7 @@ export const issueOwnerInvitation = async (applicationId) => {
   try {
     await sendOwnerInvitation({ to: application.email, name: application.name, turfName: application.turfName, token, expiresAt: finalExpiry });
   } catch (error) {
-    console.error('Owner invitation email failed:', {
+    logger.error('Owner invitation email failed', {
       statusCode: error.statusCode || null,
       message: error.message || 'Unknown email provider error',
     });
@@ -146,10 +147,31 @@ export const rejectOwnerApplication = async (applicationId, reviewNote = null) =
   return tx.ownerApplication.update({ where: { id: applicationId }, data: { status: 'REJECTED', reviewNote: reviewNote?.trim() || null, inviteTokenHash: null, inviteExpiresAt: null } });
 });
 
+/**
+ * Where an application stands, for the applicant's phone or browser that sent it (it keeps the
+ * application id it got back; ids are random, so only that device can look it up). INVITING
+ * reads as PENDING: the email is still being sent.
+ */
+export const getApplicationStatus = async (applicationId) => {
+  const application = await prisma.ownerApplication.findUnique({
+    where: { id: applicationId },
+    select: { id: true, turfName: true, turfLocation: true, email: true, status: true, reviewNote: true, createdAt: true, updatedAt: true, invitedAt: true, completedAt: true },
+  });
+  if (!application) throw applicationConflict('We could not find this application.', 404);
+  const [user, domain] = application.email.split('@');
+  return {
+    ...application,
+    status: application.status === 'INVITING' ? 'PENDING' : application.status,
+    // Enough to recognise the address the link went to, not to read it in full.
+    email: `${user.slice(0, 2)}${'•'.repeat(Math.max(1, user.length - 2))}@${domain}`,
+  };
+};
+
 export const getInvitationDetails = async (token) => {
   const application = await prisma.ownerApplication.findFirst({
     where: { inviteTokenHash: toTokenHash(token), status: 'INVITED', inviteExpiresAt: { gt: new Date() } },
-    select: { name: true, email: true, phone: true, turfName: true, turfLocation: true },
+    // id and dates for the "You're in" screen before the password form.
+    select: { id: true, name: true, email: true, phone: true, turfName: true, turfLocation: true, createdAt: true, invitedAt: true },
   });
   if (!application) throw applicationConflict('This registration link is invalid, expired, or already used.', 404);
   const existing = await prisma.user.findUnique({ where: { email: application.email }, select: { role: true, isActive: true } });

@@ -4,15 +4,23 @@ import {
   Share2, Trophy, Users, X, ExternalLink
 } from 'lucide-react';
 import styles from './BookingDetailsModal.module.css';
+import SavedLine from '../../offers/SavedLine';
 import { formatDate } from '../../../utils/formatDate';
+import { formatTime } from '../../../utils/formatTime';
+import { QRCodeSVG } from 'qrcode.react';
+import { checkInOpen, entryQrValue, refundOf, venueReason, type MomentBooking } from '../../../utils/bookingMoments';
+import { useCheckInWatch } from '../../../hooks/useCheckInWatch';
+
+/** The booking behind a pass: enough to show its code, status and refund. */
+export type PassBooking = MomentBooking & { id?: string; bookingCode?: string | null };
 
 interface BookingDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
   bookingData: {
-    booking?: any;
+    booking?: PassBooking;
     bookings?: Array<{
-      booking?: any;
+      booking?: PassBooking;
       courtName?: string;
       courtType?: string;
       date?: string;
@@ -30,13 +38,27 @@ interface BookingDetailsModalProps {
     amount?: number;
     bookingType?: 'FULL' | 'HALF';
     testPayment?: boolean;
+    /** What an offer took off ("You saved Rs 200 · Weekday mornings"). */
+    saved?: { amount: number; title?: string | null } | null;
   } | null;
+  /** The venue checked this pass in while it was open (the page shows "You're in"). */
+  onCheckedIn?: (checkedInAt: string) => void;
 }
 
-const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClose, bookingData }) => {
+const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClose, bookingData, onCheckedIn }) => {
   const modalRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [shareNotice, setShareNotice] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+  const watched = bookingData ? bookingData.bookings?.[0]?.booking || bookingData.booking : null;
+  // Around game time an open pass listens for the venue scanning it.
+  const watching = Boolean(isOpen && onCheckedIn && watched && !watched.checkedInAt && checkInOpen(watched, now));
+  useCheckInWatch(watched?.id, watching, (at) => onCheckedIn?.(at));
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const tick = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(tick);
+  }, [isOpen]);
   const handleClose = useCallback(() => {
     setShareNotice('');
     onClose();
@@ -92,6 +114,8 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClo
   const bookingStatus = primaryBooking?.bookingStatus || 'CONFIRMED';
   const isCancelled = bookingStatus === 'CANCELLED';
   const isConfirmed = bookingStatus === 'CONFIRMED';
+  const record: PassBooking = primaryBooking || {};
+  const refund = isCancelled ? refundOf(record) : null;
 
   const handleShare = async () => {
     const text = `Booking confirmed at ${details.turfName || 'TurfArena'}${details.timeRange ? ` for ${details.timeRange}` : ''}.`;
@@ -107,8 +131,8 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClo
       }
       await navigator.clipboard.writeText(text);
       setShareNotice('Booking details copied to clipboard.');
-    } catch (error: any) {
-      if (error?.name !== 'AbortError') setShareNotice('Could not share booking details. Please try again.');
+    } catch (error) {
+      if ((error as Error | undefined)?.name !== 'AbortError') setShareNotice('Could not share booking details. Please try again.');
     }
   };
 
@@ -128,7 +152,18 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClo
           </div>
 
           <p className={styles.eyebrow}>Booking Details</p>
-          <h2 id="booking-details-title" className={styles.title}>{isCancelled ? 'Booking cancelled' : isConfirmed ? 'Booking details' : 'Payment pending'}</h2>
+          <h2 id="booking-details-title" className={styles.title}>{isCancelled ? (record.cancelledBy === 'VENUE' ? 'Called off' : 'Booking cancelled') : isConfirmed ? 'Booking details' : 'Payment pending'}</h2>
+          {isCancelled && (
+            <p className={styles.statusNote}>
+              {record.cancelledBy === 'VENUE'
+                ? `The venue called off this game${venueReason(record) ? ` (${venueReason(record)})` : ''}. You get a full refund.`
+                : record.cancelledBy === 'PLAYER' ? 'You cancelled this booking.' : 'This booking was cancelled.'}
+              {refund && refund.refund > 0 ? ` Refund Rs ${refund.refund.toLocaleString('en-IN')}: ${refund.state === 'refunded' ? 'refunded' : refund.state === 'delayed' ? 'delayed, our team is checking it' : 'on its way'}.` : ''}
+            </p>
+          )}
+          {record.rescheduleCount && record.movedFromStartUTC ? (
+            <p className={styles.statusNote}>Moved from {formatDate(record.movedFromStartUTC)}, {formatTime(record.movedFromStartUTC)}{record.movedFromCourtName ? ` · ${record.movedFromCourtName}` : ''}</p>
+          ) : null}
           
           <div className={styles.ticket}>
             <div className={styles.ticketHeader}>
@@ -196,6 +231,7 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClo
                 <div className={styles.detailText}>
                   <span>Amount</span>
                   <strong>{details.amount != null ? `Rs ${Number(details.amount).toLocaleString('en-IN')}` : 'Paid online'}</strong>
+                  <SavedLine amount={details.saved?.amount} title={details.saved?.title} className={styles.savedRow} />
                 </div>
               </div>
               {details.testPayment && (
@@ -207,14 +243,22 @@ const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({ isOpen, onClo
           </div>
 
           {isConfirmed && <div className={styles.entryCard}>
+            {/* The QR sits on white so gate scanners can read it. */}
+            {sharedPass && bookingCode !== 'BOOKED' && (
+              <div className={styles.qr} role="img" aria-label={`Entry pass QR code for ${bookingCode}`}>
+                <QRCodeSVG value={entryQrValue(bookingCode)} size={164} bgColor="#FFFFFF" fgColor="#06140E" marginSize={1} />
+              </div>
+            )}
             {!sharedPass ? <div className={styles.passCodeList}>
               {passCodes.map((code) => <span key={code}>{code}</span>)}
             </div> : <div className={styles.passCode} aria-label={`Booking code ${bookingCode}`}>{bookingCode}</div>}
             <div>
               <h3>{sharedPass ? 'Entry pass' : 'Entry passes'}</h3>
-              <p>{sharedPass
-                ? `Show this code at the venue when you arrive${isMultiBooking ? `. It covers all ${bookings.length} slots` : ''}.`
-                : 'Show each booking code at the venue when you arrive.'}</p>
+              <p>{record.checkedInAt
+                ? `Checked in at ${formatTime(record.checkedInAt)}.`
+                : sharedPass
+                  ? `Show this QR or code at the gate when you arrive${isMultiBooking ? `. It covers all ${bookings.length} slots` : ''}.`
+                  : 'Show each booking code at the venue when you arrive.'}</p>
             </div>
           </div>}
 

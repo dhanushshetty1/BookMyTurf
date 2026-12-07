@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, CheckCircle2, ChevronRight, RotateCcw, ScanLine, XCircle, Zap } from 'lucide-react';
+import { CalendarClock, CheckCircle2, ChevronRight, LayoutGrid, RotateCcw, ScanLine, XCircle, Zap } from 'lucide-react';
 import { bookingService, type OwnerOverview, type OwnerTodayGame } from '../../../services/bookingService';
 import { apiErrorMessage } from '../../../utils/apiError';
 import { formatTime } from '../../../utils/formatTime';
@@ -7,12 +7,19 @@ import { rupees } from '../../../utils/money';
 import { findByCode, gameProgress, gameState, splitGames, timeToGo } from '../../../utils/liveGames';
 import styles from './OwnerToday.module.css';
 import { useNow } from '../../../hooks/useNow';
+import { openChat } from '../../../features/chat/openChat';
+import { gateRefusalFrom, type GateScan } from '../../../utils/gateScan';
+import { GateScanMoment } from '../components/GateScanMoment/GateScanMoment';
 
 interface OwnerTodayProps {
   /** Bump to reload, e.g. after a walk-in booking is added. */
   refreshKey: number;
   onOfflineBooking: () => void;
+  /** Opens the day board (every court, hour by hour). */
+  onOpenBoard: () => void;
   onOpenBookings: () => void;
+  /** Opens Bookings searched for an entry code (from a gate result). */
+  onFindBooking: (code: string) => void;
 }
 
 const longDate = (isoDate: string) =>
@@ -27,7 +34,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 const POLL_MS = 2 * 60_000;
 
 /** The owner's home: who is on court right now, what's next, and today's takings. */
-const OwnerToday: React.FC<OwnerTodayProps> = ({ refreshKey, onOfflineBooking, onOpenBookings }) => {
+const OwnerToday: React.FC<OwnerTodayProps> = ({ refreshKey, onOfflineBooking, onOpenBookings, onFindBooking, onOpenBoard }) => {
   const [data, setData] = useState<OwnerOverview | null>(null);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -94,6 +101,9 @@ const OwnerToday: React.FC<OwnerTodayProps> = ({ refreshKey, onOfflineBooking, o
           <button type="button" className={styles.primaryBtn} onClick={onOfflineBooking}>
             <Zap size={16} /> Walk-in booking
           </button>
+          <button type="button" className={styles.secondaryBtn} onClick={onOpenBoard}>
+            <LayoutGrid size={16} /> Day board
+          </button>
           <button type="button" className={styles.iconBtn} onClick={() => void load()} aria-label="Refresh" title="Refresh">
             <RotateCcw size={16} />
           </button>
@@ -122,7 +132,7 @@ const OwnerToday: React.FC<OwnerTodayProps> = ({ refreshKey, onOfflineBooking, o
           <span className={styles.statValue}>{rupees(week.revenue)}</span>
           <span className={styles.statHint}>from {plural(week.games, 'game')}</span>
         </div>
-        <CodeCheck games={schedule} now={now} />
+        <CodeCheck games={schedule} now={now} onCheckedIn={() => void load()} onFindBooking={onFindBooking} />
       </section>
 
       <section className={styles.panel} aria-labelledby="today-schedule">
@@ -151,43 +161,122 @@ const OwnerToday: React.FC<OwnerTodayProps> = ({ refreshKey, onOfflineBooking, o
   );
 };
 
-/** Look up the entry code a player shows at the gate against today's games. */
-const CodeCheck: React.FC<{ games: OwnerTodayGame[]; now: number }> = ({ games, now }) => {
+/**
+ * The gate: type the code on a player's pass (phones can scan its QR in the app). A code from
+ * today's games shows who it is as you type; Check in marks them arrived (their open pass turns
+ * into "You're in").
+ */
+const CodeCheck: React.FC<{ games: OwnerTodayGame[]; now: number; onCheckedIn: () => void; onFindBooking: (code: string) => void }> = ({ games, now, onCheckedIn, onFindBooking }) => {
   const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  // The full-screen answer (Checked in, Already in, Too early, Not valid).
+  const [scan, setScan] = useState<GateScan | null>(null);
+  const [scanBusy, setScanBusy] = useState<'undo' | 'early' | null>(null);
   const match = findByCode(games, code);
   const state = match ? gameState(match, now) : null;
 
+  const checkIn = async (value = code, early = false) => {
+    setBusy(true);
+    setResult(null);
+    try {
+      setScan({ pass: await bookingService.checkIn(value, early) });
+      setCode('');
+      onCheckedIn();
+    } catch (err) {
+      const refusal = gateRefusalFrom((err as { response?: { data?: unknown } })?.response?.data, value.trim().toUpperCase());
+      if (refusal) {
+        setScan({ refusal });
+        setCode('');
+      } else {
+        setScan(null);
+        setResult({ ok: false, text: apiErrorMessage(err, 'Could not check in this pass. Try again.') });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const undo = async () => {
+    const pass = scan?.pass;
+    if (!pass) return;
+    setScanBusy('undo');
+    try {
+      await bookingService.undoCheckIn(pass.code);
+      setResult({ ok: true, text: `Check-in undone for ${pass.name}. Check them in again when they arrive.` });
+      onCheckedIn();
+    } catch (err) {
+      setResult({ ok: false, text: apiErrorMessage(err, 'Could not undo the check-in. Try again.') });
+    } finally {
+      setScan(null);
+      setScanBusy(null);
+    }
+  };
+
+  const allowEarly = async () => {
+    const passCode = scan?.refusal?.details.code;
+    if (!passCode) return;
+    setScanBusy('early');
+    await checkIn(passCode, true);
+    setScanBusy(null);
+  };
+
+  const closeScan = () => {
+    setScan(null);
+    window.setTimeout(() => document.getElementById('entry-code')?.focus(), 0);
+  };
+
+  const gate = scan && (
+    <GateScanMoment
+      scan={scan}
+      now={now}
+      busy={scanBusy}
+      onClose={closeScan}
+      onNext={() => { setResult(null); closeScan(); }}
+      onUndo={() => void undo()}
+      onAllowEarly={() => void allowEarly()}
+      onFind={(passCode) => { setScan(null); onFindBooking(passCode); }}
+      onHelp={() => { setScan(null); openChat(); }}
+    />
+  );
+
   return (
-    <div className={`${styles.stat} ${styles.codeCheck}`}>
-      <label htmlFor="entry-code" className={styles.statLabel}>Check an entry code</label>
+    <form className={`${styles.stat} ${styles.codeCheck}`} onSubmit={(e) => { e.preventDefault(); if (code.trim() && !busy) void checkIn(); }}>
+      <label htmlFor="entry-code" className={styles.statLabel}>Gate check-in</label>
       <div className={styles.codeInput}>
         <ScanLine size={16} aria-hidden="true" />
         <input
           id="entry-code"
           inputMode="numeric"
           autoComplete="off"
-          placeholder="e.g. 145204"
+          placeholder="Entry code, e.g. 145204"
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={(e) => { setCode(e.target.value); setResult(null); }}
         />
+        <button type="submit" className={styles.checkInBtn} disabled={!code.trim() || busy}>{busy ? 'Checking…' : 'Check in'}</button>
       </div>
       <div aria-live="polite" className={styles.codeResult}>
-        {!code.trim() ? (
-          <span className={styles.statHint}>Players show this code at the gate.</span>
+        {result ? (
+          <span className={result.ok ? styles.codeOk : styles.codeBad}>
+            {result.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}<span>{result.text}</span>
+          </span>
+        ) : !code.trim() ? (
+          <span className={styles.statHint}>Players show a QR and a code on their pass. Scan the QR with the TurfArena app.</span>
         ) : match ? (
           <span className={state === 'done' ? styles.codeWarn : styles.codeOk}>
             {state === 'done' ? <XCircle size={14} /> : <CheckCircle2 size={14} />}
             <span>
               <strong>{match.customerName}</strong> · {courtsLabel(match)} · {formatTime(match.startTimeUTC)}–{formatTime(match.endTimeUTC)}
               {' · '}
-              {state === 'live' ? 'on now' : state === 'done' ? 'already finished' : `starts ${timeToGo(match, now)}`}
+              {match.checkedInAt ? `checked in ${formatTime(match.checkedInAt)}` : state === 'live' ? 'on now' : state === 'done' ? 'already finished' : `starts ${timeToGo(match, now)}`}
             </span>
           </span>
         ) : (
           <span className={styles.codeBad}><XCircle size={14} /> No booking today with this code</span>
         )}
       </div>
-    </div>
+      {gate}
+    </form>
   );
 };
 
@@ -227,6 +316,7 @@ const LiveNow: React.FC<{ live: OwnerTodayGame[]; soon: OwnerTodayGame[]; next?:
                   <span>{formatTime(game.startTimeUTC)} – {formatTime(game.endTimeUTC)}</span>
                   {game.bookingCode && <span className={styles.code}>Code {game.bookingCode}</span>}
                   {game.isOffline && <span className={styles.tagWalkIn}>Walk-in</span>}
+                  {game.checkedInAt && <span className={styles.tagCheckedIn}>Checked in</span>}
                 </div>
                 <div
                   className={styles.progress}
@@ -283,6 +373,7 @@ const GameGroup: React.FC<{ title: string; games: OwnerTodayGame[]; variant: 'li
           </div>
           <div className={styles.gameSide}>
             <strong>{rupees(game.totalAmount)}</strong>
+            {game.checkedInAt && <span className={styles.tagCheckedIn}>Checked in</span>}
             {game.isOffline && <span className={styles.tagWalkIn}>Walk-in</span>}
           </div>
         </li>

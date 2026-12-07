@@ -5,6 +5,8 @@ import * as paymentRepo from './payment.repo.js';
 import * as refundRepo from './refund.repo.js';
 import { isValidPhone, normalizePhone } from '../../core/utils/phone.js';
 import { getPlatformSetting } from '../../core/config/platform-settings.js';
+import { normalizeOfferCode } from '../offer/offer.engine.js';
+import { splitPayment } from '../offer/offer.rules.js';
 
 /** Prefill Razorpay with the account phone only when it is a valid 10-digit number; older accounts may hold malformed ones. */
 const prefillContact = (phone) => (phone && isValidPhone(phone) ? normalizePhone(phone) : '');
@@ -166,14 +168,23 @@ const assertRazorpayPaymentCapturedForOrder = async (paymentId, orderId, expecte
   return providerPayment;
 };
 
+/** The offer a checkout got, for the apps (null when none). */
+const offerSummary = (group) => (group.offerId ? {
+  title: group.offerTitle, code: group.offerCode, discount: group.discountAmount, priceBefore: Number((group.totalAmount + group.discountAmount).toFixed(2)),
+} : null);
+
 const createBookingGroupOrder = async (user, payload) => {
   let bookingGroup;
 
   try {
-    bookingGroup = await bookingRepo.createPendingBookingGroupTransaction(user.id, payload.turfId, payload.items);
-    const commissionPercent = getCommissionPercent();
-    const platformFee = Number(((bookingGroup.totalAmount * commissionPercent) / 100).toFixed(2));
-    const ownerShare = Number((bookingGroup.totalAmount - platformFee).toFixed(2));
+    bookingGroup = await bookingRepo.createPendingBookingGroupTransaction(user.id, payload.turfId, payload.items, normalizeOfferCode(payload.code));
+    const { platformFee, ownerShare } = splitPayment({
+      paid: bookingGroup.totalAmount,
+      discount: bookingGroup.discountAmount,
+      fundedBy: bookingGroup.discountFundedBy,
+      commissionPercent: getCommissionPercent(),
+    });
+    const offer = offerSummary(bookingGroup);
 
     if (getPaymentMode() === 'MOCK') {
       const mockOrderId = `mock_order_${crypto.randomUUID()}`;
@@ -198,6 +209,7 @@ const createBookingGroupOrder = async (user, payload) => {
         bookingGroupId: bookingGroup.id,
         orderId: mockOrderId,
         displayAmount: bookingGroup.totalAmount,
+        offer,
         bookingGroup: result.bookingGroup
       };
     }
@@ -231,6 +243,7 @@ const createBookingGroupOrder = async (user, payload) => {
       amount: razorpayOrder.amount,
       currency: razorpayOrder.currency,
       displayAmount: bookingGroup.totalAmount,
+      offer,
       name: 'TurfArena',
       description: `${firstBooking.turf.name} - ${bookingGroup.bookings.length} time slots`,
       prefill: {

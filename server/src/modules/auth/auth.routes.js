@@ -1,13 +1,13 @@
 import express from 'express';
 import {
   changePassword, completePhoneSignup, requestPasswordReset, resetPassword, deleteOwnAccount, getUserProfile, loginUser, registerUser, requestPhoneCode, resendEmailVerification, updateProfile,
-  verifyEmail, verifyPhoneCode,
+  verifyEmail, verifyPhoneCode, savePushToken, removePushToken,
 } from './auth.controller.js';
 import { protect } from '../../core/middlewares/auth.middleware.js';
 import { validateRequest } from '../../core/middlewares/validation.middleware.js';
 import {
   changePasswordSchema, deleteOwnAccountSchema, passwordResetRequestSchema, passwordResetSchema, loginSchema, phoneCodeRequestSchema, phoneCodeVerifySchema, phoneSignupSchema, registerSchema,
-  resendEmailVerificationSchema, updateProfileSchema, verifyEmailSchema,
+  resendEmailVerificationSchema, updateProfileSchema, verifyEmailSchema, savePushTokenSchema, removePushTokenSchema,
 } from './auth.validation.js';
 import {
   emailVerificationRateLimit,
@@ -38,5 +38,9 @@ router.patch('/profile', protect, validateRequest(updateProfileSchema), updatePr
 // Both check the current password: limited per account and per IP against guessing.
 router.post('/change-password', protect, passwordCheckRateLimit, validateRequest(changePasswordSchema), changePassword);
 router.delete('/account', protect, passwordCheckRateLimit, validateRequest(deleteOwnAccountSchema), deleteOwnAccount);
+// Push notifications: the app saves this phone's token, and removes it on sign-out (works without
+// a session, which may already have ended; knowing a token only lets you silence that phone).
+router.post('/push-token', protect, validateRequest(savePushTokenSchema), savePushToken);
+router.post('/push-token/remove', validateRequest(removePushTokenSchema), removePushToken);
 
 export default router;

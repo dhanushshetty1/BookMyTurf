@@ -1,0 +1,296 @@
+/* Offers for players: the venue page list and the checkout box. Light theme like the venue page. */
+
+/* Checkout */
+.checkout { display: grid; gap: 0.55rem; padding-top: 0.6rem; border-top: 1px solid #DCEBE0; font-size: 0.9rem; }
+.checkout[aria-busy='true'] { opacity: 0.75; }
+
+.applied {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  background: #E3F6E9;
+  color: #14532D;
+}
+
+.applied > span { display: grid; gap: 0.1rem; flex: 1; min-width: 0; }
+.applied small { color: #3c6b4d; }
+.minus { color: #15803D; white-space: nowrap; }
+
+.codeRow { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+
+.codeChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.35rem 0.25rem 0.65rem;
+  border: 1px dashed #15803D;
+  border-radius: 8px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #14532D;
+}
+
+.codeChip button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: #E3F6E9;
+  color: #14532D;
+  cursor: pointer;
+}
+
+.codeForm { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+
+.codeForm input {
+  flex: 1;
+  min-width: 9rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #B7D8C1;
+  border-radius: 9px;
+  background: #fff;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.codeForm button[type='submit'] {
+  padding: 0.55rem 1rem;
+  border: 0;
+  border-radius: 9px;
+  background: #18884B;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.codeForm button[type='submit']:disabled { opacity: 0.5; cursor: default; }
+
+.textBtn {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #15803D;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.good { color: #15803D; font-weight: 600; }
+.bad { margin: 0; color: #B42318; font-weight: 600; }
+
+.reward { display: flex; gap: 0.4rem; align-items: flex-start; margin: 0; color: #5b4a12; font-size: 0.85rem; }
+.reward svg { flex-shrink: 0; margin-top: 0.15rem; color: #B7791F; }
+
+.totals { display: grid; gap: 0.25rem; margin: 0; }
+.totals > div { display: flex; justify-content: space-between; }
+.totals dt { color: var(--text-muted, #5b6b63); }
+.totals dd { margin: 0; font-weight: 600; }
+.grand { padding-top: 0.3rem; border-top: 1px solid #DCEBE0; }
+.grand dt,
+.grand dd { color: var(--heading-color, #10231a); font-weight: 800; }
+
+.policy { color: var(--text-muted, #5b6b63); font-size: 0.85rem; }
+.policy summary { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; font-weight: 600; }
+.policy ul { margin: 0.4rem 0 0; padding-left: 1.2rem; display: grid; gap: 0.2rem; }
+
+.note { display: flex; align-items: center; gap: 0.4rem; margin: 0; padding-top: 0.6rem; border-top: 1px solid #DCEBE0; color: var(--text-muted, #5b6b63); font-size: 0.88rem; }
+
+/* Venue page */
+.venue {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid #B7D8C1;
+  border-radius: 14px;
+  background: #F4FBF5;
+}
+
+.venue h2 { display: flex; align-items: center; gap: 0.4rem; margin: 0; font-size: 1.05rem; color: #14532D; }
+.venue ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.6rem; }
+
+.venue li {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+  padding: 0.75rem 0.85rem;
+  border-radius: 11px;
+  background: #fff;
+  border: 1px solid #DCEBE0;
+  color: var(--heading-color, #10231a);
+  font-size: 0.9rem;
+}
+
+.venue li small { color: var(--text-muted, #5b6b63); }
+
+.offerKind {
+  color: #15803D;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.venue li small.auto { color: #15803D; font-weight: 600; }
+
+.copy {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.2rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px dashed #15803D;
+  border-radius: 8px;
+  background: none;
+  color: #14532D;
+  font: inherit;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.copy em { font-style: normal; font-weight: 600; letter-spacing: 0; color: #15803D; }
+.small { margin: 0; color: var(--text-muted, #5b6b63); font-size: 0.8rem; }
+
+.textBtn:focus-visible,
+.strip:focus-visible,
+.codeChip button:focus-visible,
+.copy:focus-visible,
+.codeForm input:focus-visible,
+.codeForm button:focus-visible,
+.policy summary:focus-visible { outline: 3px solid rgba(24, 136, 75, 0.4); outline-offset: 2px; }
+
+/* Venue cards: one quiet line about the best offer */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.22rem 0.55rem;
+  border: 1px solid #B7D8C1;
+  border-radius: 999px;
+  background: #F4FBF5;
+  color: #14532D;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.tag svg { flex-shrink: 0; color: #15803D; }
+.tagText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tagMore { flex-shrink: 0; color: #3c6b4d; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+
+/* Home and venue list: the platform's offer */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #B7D8C1;
+  border-radius: 14px;
+  background: #F4FBF5;
+  color: #14532D;
+}
+
+.bannerIcon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #E3F6E9;
+  color: #15803D;
+}
+
+.bannerText { display: grid; gap: 0.1rem; flex: 1; min-width: 0; font-size: 0.9rem; }
+.bannerText strong { color: var(--heading-color, #10231a); font-size: 0.95rem; }
+.bannerText span { color: #3c6b4d; }
+.banner .copy { margin-top: 0; flex-shrink: 0; }
+
+/* Venue page: the best offer under the name */
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  margin-top: 0.85rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid #B7D8C1;
+  border-radius: 12px;
+  background: #F4FBF5;
+  color: #14532D;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.strip:hover { border-color: #15803D; }
+.strip > svg { flex-shrink: 0; color: #15803D; }
+.stripText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stripText span { color: #3c6b4d; }
+.stripMore { display: inline-flex; align-items: center; gap: 0.15rem; flex-shrink: 0; color: #15803D; font-weight: 700; font-size: 0.85rem; }
+
+/* A price after an offer: the old price struck through, then the price to pay (OfferPrice). */
+.offerPrice { display: inline-flex; align-items: baseline; gap: 0.35rem; flex-wrap: wrap; }
+.was { color: var(--text-muted, #5b6b63); font-weight: 500; font-size: 0.85em; }
+.now { font-weight: 700; }
+
+/* Only for screen readers. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Slot grid: a small mark on each happy-hours slot (a selected slot sets the --slot-offer-* colours
+   for its dark background), and the terms said once above the grid. */
+.slotOffer { display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem; font-size: 0.78rem; line-height: 1.25; }
+.slotMark { flex-shrink: 0; color: var(--slot-offer-accent, #15803D); }
+.slotOffer .was { color: var(--slot-offer-muted, #5b6b63); }
+.slotOffer .now { color: var(--slot-offer-strong, #14532D); }
+
+.gridNotes { display: grid; gap: 0.4rem; margin: 0 0 0.9rem; }
+
+.gridNote {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid #B7D8C1;
+  border-radius: 10px;
+  background: #F4FBF5;
+  color: #14532D;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.gridNote svg { flex-shrink: 0; color: #15803D; }
+
+/* After booking: what the offer saved */
+.saved { display: flex; align-items: center; gap: 0.35rem; margin: 0; color: #15803D; font-size: 0.85rem; }
+.saved svg { flex-shrink: 0; }
+.saved strong { font-weight: 700; }
+
+@media (max-width: 560px) {
+  .banner { flex-wrap: wrap; }
+  .stripMore { font-size: 0.8rem; }
+}

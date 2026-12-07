@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import styles from './OfflineBookingModal.module.css';
 import { bookingService } from '../../../../services/bookingService';
 import { turfService } from '../../../../services/turfService';
@@ -6,15 +6,21 @@ import { X, User, Phone, CreditCard, AlertTriangle, Mail } from 'lucide-react';
 import { formatTime } from '../../../../utils/formatTime';
 import { toIsoDateKey } from '../../../../utils/formatDate';
 import { phoneInputProps, sanitizePhoneInput } from '../../../../utils/phone';
+import type { SavedWalkIn } from '../OwnerMoments/OwnerMoments';
 import { apiErrorMessage } from '../../../../utils/apiError';
 import { groupCourts } from '../../../../utils/courtSets';
 import { rupees, sportLabel } from '../../../../utils/money';
 import { useEscapeKey } from '../../../../hooks/useEscapeKey';
 import { useNow } from '../../../../hooks/useNow';
+import type { Turf } from '../../../../types/venue';
 
 interface OfflineBookingModalProps {
   onClose: () => void;
   onRefresh: () => void;
+  /** The saved walk-in (with its turf, court and slot), for the "Booked in" screen. */
+  onBooked?: (walkIn: SavedWalkIn) => void;
+  /** Start on this court, day and slot (a free cell on the day board). */
+  initial?: { courtId: string; date: string; slotId: string } | null;
 }
 
 /** " · Football" for a court whose name doesn't already say its sport. */
@@ -34,12 +40,14 @@ type OfflineSlot = {
   price?: number;
 };
 
-const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRefresh }) => {
-  const [myTurf, setMyTurf] = useState<any>(null);
+const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRefresh, onBooked, initial }) => {
+  const [myTurf, setMyTurf] = useState<Turf | null>(null);
   const [selectedCourtId, setSelectedCourtId] = useState('');
   // Most walk-ins play today, so the form starts there.
-  const [date, setDate] = useState(() => toIsoDateKey(new Date()));
-  const [selectedSlot, setSelectedSlot] = useState('');
+  const [date, setDate] = useState(() => initial?.date || toIsoDateKey(new Date()));
+  const [selectedSlot, setSelectedSlot] = useState(initial?.slotId || '');
+  // Read once, when the courts arrive.
+  const startCourtId = useRef(initial?.courtId);
   const [bookingType, setBookingType] = useState<'FULL' | 'HALF'>('FULL');
   const [formData, setFormData] = useState({
     guestName: '',
@@ -58,17 +66,19 @@ const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRe
       if (data.length > 0) {
         setMyTurf(data[0]);
         // Start on the first open court; paused ones can't take bookings.
-        const firstOpen = groupCourts<any>(data[0].courts || [], data[0].courtSets)
+        const firstOpen = groupCourts(data[0].courts || [], data[0].courtSets)
           .flatMap((entry) => (entry.kind === 'set' ? entry.courts : [entry.court]))
-          .find((court: any) => court.status === 'ACTIVE');
-        if (firstOpen) setSelectedCourtId(firstOpen.id);
+          .find((court) => court.status === 'ACTIVE');
+        const start = (data[0].courts || []).find((court: { id: string; status: string }) => court.id === startCourtId.current && court.status === 'ACTIVE');
+        const chosen = start || firstOpen;
+        if (chosen) setSelectedCourtId(chosen.id);
       }
     }).catch(() => {
       setError('Could not load your courts. Close this window and try again.');
     }).finally(() => setIsLoadingTurf(false));
   }, []);
 
-  const selectedCourt = myTurf?.courts?.find((c: any) => c.id === selectedCourtId);
+  const selectedCourt = myTurf?.courts?.find((c) => c.id === selectedCourtId);
   // Slots that haven't started yet (the server refuses the rest), in time order.
   const availableSlots: OfflineSlot[] = ((date && selectedCourt ? selectedCourt.slots || [] : []) as OfflineSlot[]).filter((slot: OfflineSlot) => {
     const slotDate = toIsoDateKey(slot.startTimeUTC || slot.date);
@@ -101,6 +111,7 @@ const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRe
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!myTurf) return;
     if (!selectedSlot) {
       setError('Please select a time slot.');
       return;
@@ -110,7 +121,7 @@ const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRe
     setError('');
 
     try {
-      await bookingService.createOfflineBooking({
+      const saved = await bookingService.createOfflineBooking({
         turfId: myTurf.id,
         courtId: selectedCourtId,
         slotId: selectedSlot,
@@ -121,7 +132,8 @@ const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRe
       });
       onRefresh();
       onClose();
-    } catch (err: any) {
+      onBooked?.(saved);
+    } catch (err) {
       setError(apiErrorMessage(err, 'Could not save this walk-in booking. Please try again.'));
     } finally {
       setIsLoading(false);
@@ -161,9 +173,9 @@ const OfflineBookingModal: React.FC<OfflineBookingModalProps> = ({ onClose, onRe
                 disabled={isLoadingTurf || !myTurf}
               >
                 <option value="">Choose a court</option>
-                {groupCourts<any>(myTurf?.courts || [], myTurf?.courtSets).map((entry) => (entry.kind === 'set' ? (
+                {groupCourts(myTurf?.courts || [], myTurf?.courtSets).map((entry) => (entry.kind === 'set' ? (
                   <optgroup key={entry.key} label={entry.set.name}>
-                    {entry.courts.map((c: any) => (
+                    {entry.courts.map((c) => (
                       <option key={c.id} value={c.id} disabled={c.status !== 'ACTIVE'}>{c.name}{c.status !== 'ACTIVE' ? ' (paused)' : ''}</option>
                     ))}
                   </optgroup>

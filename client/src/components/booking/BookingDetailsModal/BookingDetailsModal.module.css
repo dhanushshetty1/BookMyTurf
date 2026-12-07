@@ -388,3 +388,29 @@
   font-weight: 700;
   letter-spacing: 0.08em;
 }
+
+/* "You saved Rs 200 · offer" under the amount (undo the uppercase label style for its text). */
+.detailText .savedRow { margin-top: 0.2rem; font-size: 0.78rem; }
+.detailText .savedRow span { display: inline; font-size: inherit; font-weight: 500; color: inherit; text-transform: none; }
+
+/* The pass QR: always on white so gate scanners can read it. */
+.qr {
+  align-self: center;
+  background: #FFFFFF;
+  border-radius: 12px;
+  padding: 8px;
+  line-height: 0;
+  box-shadow: 0 0 0 1px rgba(10, 38, 71, 0.08);
+}
+
+.statusNote {
+  margin: 0;
+  color: #4b5563;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+/* With a QR the pass stacks: QR on top, then the code and the note. */
+.entryCard:has(.qr) { flex-wrap: wrap; justify-content: center; }
+.entryCard:has(.qr) .qr { flex-basis: 100%; display: flex; justify-content: center; background: transparent; box-shadow: none; padding: 0; }
+.entryCard:has(.qr) .qr svg { background: #FFFFFF; padding: 8px; border-radius: 12px; box-shadow: 0 0 0 1px rgba(10, 38, 71, 0.08); }

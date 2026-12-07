@@ -24,10 +24,10 @@ const ROLE_FILTERS = [
 const AccountBadge = ({ a }: { a: { isActive: boolean; deletedAt?: string | null } }) =>
   (a.deletedAt ? <Badge label="DELETED" tone="neutral" /> : a.isActive ? <Badge label="ACTIVE" tone="success" /> : <Badge label="SUSPENDED" tone="danger" />);
 
-export function AdminPeople({ initialStatus }: { initialStatus: string }) {
+export function AdminPeople({ initialStatus, initialSearch = '' }: { initialStatus: string; initialSearch?: string }) {
   useTheme();
   const { isSuper, openPerson } = useAdmin();
-  const list = useAdminList<any>(adminService.accounts, { status: initialStatus });
+  const list = useAdminList<any>(adminService.accounts, { status: initialStatus, search: initialSearch });
   const [adding, setAdding] = useState<'OWNER' | 'ADMIN' | null>(null);
   return (
     <View>

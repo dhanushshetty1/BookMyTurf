@@ -6,6 +6,7 @@ import { resendSignupVerificationCode, sendSignupVerificationCode, verifySignupC
 import { eraseAccount } from './account-deletion.service.js';
 import * as phoneOtp from './phone-otp.service.js';
 import * as passwordReset from './password-reset.service.js';
+import { logger } from '../../core/config/logger.js';
 
 /** `sv` is the account's session version: changing the password bumps it, ending older sessions. */
 export const generateToken = (id, role, sessionVersion = 0) => {
@@ -49,7 +50,7 @@ export const register = async (userData) => {
   });
 
   if (skipEmailVerification()) {
-    console.warn(`[dev] Player account ${user.email} created without email verification.`);
+    logger.warn(`[dev] Player account ${user.email} created without email verification.`);
     return { verificationRequired: false, ...toSession(user) };
   }
 
@@ -139,7 +140,7 @@ export const changePassword = async (id, currentPassword, newPassword) => {
   await checkPassword(id, currentPassword);
   const passwordHash = await bcrypt.hash(newPassword, await bcrypt.genSalt(10));
   // Ends every other session; this device carries on with the fresh token.
-  const user = await userRepo.updateUser(id, { passwordHash, sessionVersion: { increment: 1 } });
+  const user = await userRepo.updateUser(id, { passwordHash, sessionVersion: { increment: 1 }, sessionEndReason: 'PASSWORD_CHANGED', sessionEndedAt: new Date() });
   return { message: 'Password changed. You are signed out on your other devices.', token: generateToken(user.id, user.role, user.sessionVersion) };
 };
 

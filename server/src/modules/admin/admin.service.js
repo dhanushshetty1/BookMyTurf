@@ -4,31 +4,18 @@ import prisma from '../../core/config/db.js';
 import { httpError } from '../../core/utils/http-error.js';
 import { endOfIstDay } from '../../core/utils/booking-window.js';
 import {
-  applyPlatformSettings, describePlatformSettings, PLATFORM_SETTINGS, settingProblem,
+  applyPlatformSettings, describePlatformSettings, PLATFORM_SETTINGS, settingProblem, settingValueText,
 } from '../../core/config/platform-settings.js';
 import * as bookingService from '../booking/booking.service.js';
 import * as turfService from '../turf/turf.service.js';
 import * as refundRepo from '../payment/refund.repo.js';
 import { eraseAccount } from '../auth/account-deletion.service.js';
 import { sendResetCodeFor } from '../auth/password-reset.service.js';
+import { pageOptions, paginated } from '../../core/utils/paging.js';
 import { actorFor, recordAdminAction, withAdminLog } from './admin-activity.js';
 
 const DAY_MS = 86_400_000;
 const TREND_DAYS = 30;
-
-const pageOptions = ({ page = 1, pageSize = 25 }) => {
-  const safePage = Math.min(1_000_000, Math.max(1, Math.floor(Number(page) || 1)));
-  const safePageSize = Math.min(100, Math.max(1, Math.floor(Number(pageSize) || 25)));
-  return { page: safePage, pageSize: safePageSize, skip: (safePage - 1) * safePageSize };
-};
-
-const paginated = (items, total, page, pageSize) => ({
-  items,
-  page,
-  pageSize,
-  total,
-  totalPages: Math.max(1, Math.ceil(total / pageSize)),
-});
 
 const accountSelect = {
   id: true, name: true, email: true, phone: true, role: true,
@@ -366,7 +353,7 @@ export const resetPassword = async (actorId, targetId) => {
   await withAdminLog(actorId, {
     action: 'PASSWORD_RESET', targetType: 'ACCOUNT', targetId,
     summary: `Temporary password set for ${target.name} (${target.email})`,
-  }, () => prisma.user.update({ where: { id: targetId }, data: { passwordHash, sessionVersion: { increment: 1 } } }));
+  }, () => prisma.user.update({ where: { id: targetId }, data: { passwordHash, sessionVersion: { increment: 1 }, sessionEndReason: 'PASSWORD_RESET_BY_ADMIN', sessionEndedAt: new Date() } }));
   return { email: target.email, temporaryPassword: password };
 };
 
@@ -386,7 +373,7 @@ export const signOutEverywhere = async (actorId, targetId) => {
   await withAdminLog(actorId, {
     action: 'SIGNED_OUT_EVERYWHERE', targetType: 'ACCOUNT', targetId,
     summary: `${target.name} (${target.email}) signed out on every device`,
-  }, () => prisma.user.update({ where: { id: targetId }, data: { sessionVersion: { increment: 1 } } }));
+  }, () => prisma.user.update({ where: { id: targetId }, data: { sessionVersion: { increment: 1 }, sessionEndReason: 'SIGNED_OUT_BY_ADMIN', sessionEndedAt: new Date() } }));
   return { email: target.email };
 };
 
@@ -484,6 +471,10 @@ export const updateSettings = async (actorId, values) => {
     }
     const words = entries.map(([key, value]) => {
       const d = PLATFORM_SETTINGS[key];
+      if (d.toggle || d.choices || d.version) {
+        const after = value === null ? `${settingValueText(key, d.defaultValue())} (default)` : settingValueText(key, value);
+        return `${d.label}: ${settingValueText(key, before[key])} → ${after}`;
+      }
       const shown = value === null ? `${d.defaultValue()} (default)` : value;
       return `${d.label}: ${before[key]} → ${shown} ${d.unit}`;
     });

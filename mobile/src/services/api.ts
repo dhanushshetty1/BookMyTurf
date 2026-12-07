@@ -1,6 +1,8 @@
-import axios from 'axios';
+import axios, { isCancel } from 'axios';
 import { CONFIG } from '../lib/config';
 import { getToken } from '../lib/session';
+import { APP_VERSION, reportServerTrouble, reportUpdateRequired } from '../lib/appHealth';
+import { sessionEndedFrom, type SessionEnded } from '../utils/signedOut';
 
 const api = axios.create({
   baseURL: CONFIG.API_BASE_URL,
@@ -11,21 +13,34 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = getToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  // Lets the server ask old versions to update (426 APP_UPDATE_REQUIRED).
+  config.headers['X-App-Version'] = APP_VERSION;
   return config;
 });
 
 // The server ends a session when the password changes or an admin signs the account out.
 // The app registers what to do then (clear the stored login and say why).
-let onSessionEnded: (() => void) | null = null;
-export const setSessionEndedHandler = (handler: () => void) => { onSessionEnded = handler; };
+// The reply says why (a password change, or TurfArena support) for the "Signed out" screen.
+let onSessionEnded: ((ended: SessionEnded) => void) | null = null;
+export const setSessionEndedHandler = (handler: (ended: SessionEnded) => void) => { onSessionEnded = handler; };
+/** For requests made without axios (the assistant's streamed replies). */
+export const notifySessionEnded = (data?: unknown) => onSessionEnded?.(sessionEndedFrom(data));
 const checkSessionEnded = (status?: number, data?: any) => {
-  if (status === 401 && data?.code === 'SESSION_ENDED') onSessionEnded?.();
+  if (status === 401 && data?.code === 'SESSION_ENDED') notifySessionEnded(data);
+};
+
+/** Old app versions and an unreachable server get their whole-app screens (lib/appHealth). */
+const checkAppHealth = (status: number | undefined, data?: any) => {
+  if (status === 426 && data?.code === 'APP_UPDATE_REQUIRED') reportUpdateRequired(String(data.minVersion || ''));
+  else if (status === undefined || status === 502 || status === 503 || status === 504) reportServerTrouble();
 };
 
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     checkSessionEnded(error?.response?.status, error?.response?.data);
+    // A request the app cancelled itself is not a sign of trouble.
+    if (!isCancel(error)) checkAppHealth(error?.response?.status, error?.response?.data);
     return Promise.reject(error);
   },
 );
@@ -66,6 +81,7 @@ export const sendMultipart = <T = any>(method: 'POST' | 'PUT', path: string, fie
     xhr.setRequestHeader('Accept', 'application/json');
     const token = getToken();
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.setRequestHeader('X-App-Version', APP_VERSION);
     // No Content-Type: XHR sets multipart/form-data with the correct boundary itself.
 
     xhr.onload = () => {
@@ -76,13 +92,14 @@ export const sendMultipart = <T = any>(method: 'POST' | 'PUT', path: string, fie
         return;
       }
       checkSessionEnded(xhr.status, data);
+      checkAppHealth(xhr.status, data);
       // Mirror axios' error shape so screens can read err.response.data.message.
       const error: any = new Error(data?.message || `Request failed with status ${xhr.status}`);
       error.response = { status: xhr.status, data };
       reject(error);
     };
     // Same message axios uses, so apiErrorMessage explains it consistently.
-    xhr.onerror = () => reject(new Error('Network Error'));
+    xhr.onerror = () => { reportServerTrouble(); reject(new Error('Network Error')); };
     xhr.ontimeout = () => reject(new Error('The upload timed out. Try fewer or smaller photos.'));
     xhr.send(body);
   });

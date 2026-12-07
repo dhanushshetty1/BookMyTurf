@@ -1,4 +1,5 @@
 import { enqueueEmailNotification } from './email-outbox.repo.js';
+import { enqueueBookingPushes } from './push-outbox.repo.js';
 
 const toEmailBooking = (booking) => ({
   bookingCode: booking.bookingCode,
@@ -7,8 +8,14 @@ const toEmailBooking = (booking) => ({
   endAt: booking.slot?.endTimeUTC,
 });
 
-export const enqueueBookingEmail = async (tx, { eventKey, type, bookings, user, recipient, amount, bookingConfirmed, reason }) => {
+/**
+ * Queue the email for a booking event, and the push notifications that go with it (see
+ * push-messages.js for which events push, and to whom). `cancelledBy` decides whether a
+ * cancellation is news to the player.
+ */
+export const enqueueBookingEmail = async (tx, { eventKey, type, bookings, user, recipient, amount, bookingConfirmed, reason, cancelledBy }) => {
   const first = bookings[0];
+  await enqueueBookingPushes(tx, { eventKey, type, bookings, amount, bookingConfirmed, cancelledBy });
   return enqueueEmailNotification(tx, {
     eventKey,
     recipient: recipient || user?.email || first?.guestEmail,

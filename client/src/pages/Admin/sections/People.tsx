@@ -24,9 +24,9 @@ const ROLE_FILTERS = [
 const accountState = (a: { isActive: boolean; deletedAt?: string | null }) =>
   (a.deletedAt ? <Pill tone="muted">Deleted</Pill> : a.isActive ? <Pill tone="good">Active</Pill> : <Pill tone="bad">Suspended</Pill>);
 
-export default function People({ initialStatus }: { initialStatus: string }) {
+export default function People({ initialStatus, initialSearch = '' }: { initialStatus: string; initialSearch?: string }) {
   const { reloadKey, isSuper, openPerson } = useAdmin();
-  const list = useAdminList<Account>(adminService.accounts, { status: initialStatus, reloadKey });
+  const list = useAdminList<Account>(adminService.accounts, { status: initialStatus, search: initialSearch, reloadKey });
   const [adding, setAdding] = useState<'OWNER' | 'ADMIN' | null>(null);
 
   return (

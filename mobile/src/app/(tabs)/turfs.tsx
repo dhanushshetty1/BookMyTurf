@@ -14,6 +14,7 @@ import { HOME_SPORTS, venuesBySport, type HomeSport } from '../../utils/home';
 import { useNearMe } from '../../utils/useNearMe';
 import { useNow } from '../../utils/useNow';
 import { venueList, type VenueSort } from '../../utils/venueList';
+import { PlatformOfferBanner } from '../../components/offers/PlatformOfferBanner';
 
 const SORTS: { value: VenueSort; label: string }[] = [
   { value: 'recommended', label: 'Open today' },
@@ -136,6 +137,7 @@ export default function TurfsScreen() {
         ))}
       </View>
       {near.notice ? <Text style={[type.small, styles.notice]}>{near.notice}</Text> : null}
+      <PlatformOfferBanner style={{ marginTop: space.sm, marginBottom: space.md }} />
     </View>
   );
 

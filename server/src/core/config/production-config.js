@@ -1,3 +1,5 @@
+import { clientOrigins } from './client-origins.js';
+
 const required = (name) => {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`Missing required production environment variable: ${name}`);
@@ -73,11 +75,13 @@ export const validateProductionConfig = () => {
     throw new Error('Confirm automatic payment capture in the Razorpay Dashboard and set RAZORPAY_AUTOMATIC_CAPTURE_CONFIRMED=true');
   }
 
-  const clientUrl = required('CLIENT_URL');
-  try {
-    if (new URL(clientUrl).protocol !== 'https:') throw new Error();
-  } catch {
-    throw new Error('CLIENT_URL must be an HTTPS URL in production');
+  required('CLIENT_URL');
+  for (const origin of clientOrigins()) {
+    try {
+      if (new URL(origin).protocol !== 'https:') throw new Error();
+    } catch {
+      throw new Error('CLIENT_URL must be an HTTPS URL (or several, separated by commas) in production');
+    }
   }
 
   if (uploadStorage !== 's3') throw new Error('UPLOAD_STORAGE must be s3 in production');

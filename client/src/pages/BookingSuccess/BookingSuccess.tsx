@@ -5,7 +5,7 @@ import styles from './BookingSuccess.module.css';
 import { formatDate } from '../../utils/formatDate';
 
 type BookingSuccessState = {
-  booking?: any;
+  booking?: { id?: string; bookingCode?: string | null };
   turfId?: string;
   turfName?: string;
   courtName?: string;
@@ -38,8 +38,8 @@ const BookingSuccess = () => {
       }
       await navigator.clipboard.writeText(text);
       setShareNotice('Booking details copied to clipboard.');
-    } catch (error: any) {
-      if (error?.name !== 'AbortError') setShareNotice('Could not share booking details. Please try again.');
+    } catch (error) {
+      if ((error as Error | undefined)?.name !== 'AbortError') setShareNotice('Could not share booking details. Please try again.');
     }
   };
 

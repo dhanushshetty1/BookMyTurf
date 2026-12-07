@@ -8,6 +8,10 @@ import styles from './Home.module.css';
 import LoadingScreen from '../../components/common/LoadingScreen';
 import { cssImageUrl, venueCoverPath } from '../../utils/imageUrl';
 import HeroTurfScene from '../../components/hero/HeroTurfScene';
+import OfferTag from '../../components/offers/OfferTag';
+import LoggedOutNotice from '../../components/common/LoggedOutNotice/LoggedOutNotice';
+import PlatformOfferBanner from '../../components/offers/PlatformOfferBanner';
+import type { Turf } from '../../types/venue';
 
 type TurfPricing = {
   courts?: Array<{
@@ -21,7 +25,7 @@ type TurfPricing = {
 };
 
 const Home: React.FC = () => {
-  const [turfs, setTurfs] = useState<any[]>([]);
+  const [turfs, setTurfs] = useState<Turf[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -111,7 +115,7 @@ const Home: React.FC = () => {
     return `${turf.name} ${turf.location}`.toLowerCase().includes(query);
   });
 
-  const distanceTo = (turf: any) => {
+  const distanceTo = (turf: Turf) => {
     if (!userPosition || typeof turf.latitude !== 'number' || typeof turf.longitude !== 'number') return Number.POSITIVE_INFINITY;
     const radians = (degrees: number) => degrees * Math.PI / 180;
     const latitudeDelta = radians(turf.latitude - userPosition.latitude);
@@ -129,16 +133,16 @@ const Home: React.FC = () => {
   }).format(new Date(currentTime));
   const isWeekendToday = todayWeekday === 'Sat' || todayWeekday === 'Sun';
 
-  const getSports = (turf: any) => {
-    const sports = turf.courts?.filter((court: any) => court.status === 'ACTIVE').map((court: any) => court.type).filter(Boolean) || [];
+  const getSports = (turf: Turf) => {
+    const sports = turf.courts?.filter((court) => court.status === 'ACTIVE').map((court) => court.type).filter(Boolean) || [];
     return Array.from(new Set(sports)).slice(0, 3);
   };
 
-  const getOpenSlotCount = (turf: any) => (turf.courts || []).reduce((total: number, court: any) => {
+  const getOpenSlotCount = (turf: Turf) => (turf.courts || []).reduce((total: number, court) => {
     if (court.status !== 'ACTIVE') return total;
     // The list sends the count with only the next few slots; counting is the fallback.
     if (typeof court.openSlotCount === 'number') return total + court.openSlotCount;
-    return total + (court.slots || []).filter((slot: any) =>
+    return total + (court.slots || []).filter((slot) =>
       (slot.status === 'AVAILABLE' || (slot.status === 'PARTIALLY_BOOKED' && court.allowHalfCourtBooking)) &&
       new Date(slot.startTimeUTC).getTime() > currentTime
     ).length;
@@ -213,7 +217,7 @@ const Home: React.FC = () => {
     .filter(() => searchTerm.trim() !== '')
     .slice(0, 5);
 
-  const handleSuggestionClick = (turf: any) => {
+  const handleSuggestionClick = (turf: Turf) => {
     navigate(`/turfs/${turf.id}`);
     setShowSuggestions(false);
   };
@@ -267,6 +271,7 @@ const Home: React.FC = () => {
       data-theme="light"
       style={{ '--scroll-progress': featuredProgress } as CSSProperties}
     >
+      <LoggedOutNotice />
       <section className={styles.hero}>
         <div className={styles.heroCopy}>
           <h1>Book sports turfs near you</h1>
@@ -359,6 +364,8 @@ const Home: React.FC = () => {
 
           </div>
 
+          <PlatformOfferBanner className={styles.offerBanner} />
+
           <div className={styles.grid}>
             {isLoading ? (
               <div style={{ height: '300px' }}>
@@ -386,12 +393,13 @@ const Home: React.FC = () => {
                 </div>
                 <div className={styles.cardBody}>
                   <div className={styles.sportRow}>
-                    {getSports(turf).map((sport: any) => (
+                    {getSports(turf).map((sport) => (
                       <span key={sport} className={styles.sportChip}>{sport}</span>
                     ))}
                   </div>
                   <h3 className={styles.turfName}>{turf.name}</h3>
                   {renderTodayRates(turf)}
+                  {(turf.offers?.length ?? 0) > 0 && <div className={styles.offerLine}><OfferTag offers={turf.offers} /></div>}
                   <p className={styles.turfLocation}>
                     <MapPin size={16} /> {turf.location}
                   </p>

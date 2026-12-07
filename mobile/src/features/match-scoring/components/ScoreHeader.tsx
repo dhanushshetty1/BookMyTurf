@@ -5,7 +5,7 @@ import { antonRoll, ProgressTrack, RollingText } from '../../../components/ui';
 import { colors, currentScheme, DENSE_FONT_SCALE, fonts, radius, SLANT, space, type, createStyles, themed } from '../../../components/ui/theme';
 import { useTheme } from '../../../components/ui/useTheme';
 import type { Match, ScoreView } from '../engine/index.ts';
-import { isFinished, teamLabel } from '../teams';
+import { inningsLabel, isFinished, teamLabel } from '../teams';
 import type { ScoredMatch } from '../types';
 
 // Clip boxes for the rolling numbers: the big score trimmed tight to the glyphs; the
@@ -27,11 +27,6 @@ const BOARD = themed(() => (currentScheme() === 'light'
     gradient: null, edge: colors.border, stripes: null,
     eyebrow: colors.accent, runs: colors.accent, ink: colors.ink, label: colors.muted, track: colors.border, bar: colors.accent, rule: colors.border,
   }));
-
-const inningsLabel = (match: Match, view: ScoreView) => {
-  const innings = match.superOverMode ? 'Super over' : view.inningsNumber === 1 ? '1st innings' : '2nd innings';
-  return isFinished(match) ? `${innings} · Final` : innings;
-};
 
 /**
  * Batting side, the big score, overs progress and the run-rate strip. Free hit and

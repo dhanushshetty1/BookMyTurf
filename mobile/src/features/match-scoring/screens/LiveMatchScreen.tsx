@@ -1,24 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, Share, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScrollView, Share, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { ArrowLeft, CircleOff, MoreHorizontal, Share2 } from 'lucide-react-native';
-import { Alert, Button, ConfirmDialog, EmptyState, FadeIn, GlowBackground, IconButton, Loader, Segmented, Sheet } from '../../../components/ui';
-import { colors, space, type, createStyles } from '../../../components/ui/theme';
+import { CircleOff, MoreHorizontal, Radio, Share2 } from 'lucide-react-native';
+import { Alert, Button, ConfirmDialog, EmptyState, FadeIn, IconButton, Loader, Sheet } from '../../../components/ui';
+import { colors, space, createStyles } from '../../../components/ui/theme';
 import { useTheme } from '../../../components/ui/useTheme';
+import { apiErrorMessage } from '../../../services/api';
 import { useAppSelector } from '../../../store';
-import { bowlingTeamIds, otherTeam, scoreView, superOverLabel, type Match } from '../engine/index.ts';
+import { bowlingTeamIds, otherTeam, scoreView } from '../engine/index.ts';
 import { CreasePanel } from '../components/CreasePanel';
 import { ExtraSheet } from '../components/ExtraSheet';
-import { FeedTab } from '../components/FeedTab';
+import { LiveShareBar } from '../components/LiveShareBar';
+import { MatchBoard, type MatchTab } from '../components/MatchBoard';
+import { MatchShell as Shell } from '../components/MatchShell';
 import { InningsBreakPanel, ResultPanel } from '../components/MatchStatePanel';
-import { MatchMomentCard } from '../components/moments/MatchMomentCard';
-import { PinnedNoticeSlot } from '../components/moments/PinnedNoticeBar';
-import { OversTab } from '../components/OversTab';
+import { FullTimeMoment, useFullTimeMoment } from '../components/FullTimeMoment';
 import { PlayerPrompt } from '../components/PlayerPrompt';
-import { ScoreHeader } from '../components/ScoreHeader';
-import { ScorecardTab } from '../components/ScorecardTab';
 import { ScorePad } from '../components/ScorePad';
 import { ThisOver } from '../components/ThisOver';
 import { WicketSheet } from '../components/WicketSheet';
@@ -28,12 +26,11 @@ import { useMatchMoment } from '../hooks/useMatchMoment';
 import { useMatchScorer } from '../hooks/useMatchScorer';
 import { useReduceMotion } from '../../../components/ui/useReduceMotion';
 import { pinnedNotice } from '../moments';
+import { continueFromCode } from '../live/liveSync';
+import { shareWatchCode } from '../live/share';
+import { useLiveShare } from '../live/useLiveShare';
 import { activeMatch, matchStatus, nameOfFor, resultLine, scoreLine, scoringTarget, teamLabel } from '../teams';
 
-type Tab = 'score' | 'card' | 'overs' | 'feed';
-const TABS: { value: Tab; label: string }[] = [
-  { value: 'score', label: 'Score' }, { value: 'card', label: 'Card' }, { value: 'overs', label: 'Overs' }, { value: 'feed', label: 'Feed' },
-];
 const KEEP_AWAKE_TAG = 'live-scoring';
 
 export default function LiveMatchScreen() {
@@ -41,13 +38,16 @@ export default function LiveMatchScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { user, hydrated } = useAppSelector((s) => s.auth);
-  const loaded = useMatchScorer(id);
+  const loaded = useMatchScorer(id, user?.id ?? null);
   // Matches are per account: another login on this phone gets "not found", even from a link.
   const mine = !!loaded.record && loaded.record.userId === (user?.id ?? null);
   const record = mine ? loaded.record : null;
-  const { scorer, saveError, startSuperOver } = loaded;
+  const { scorer, saveError, startSuperOver, reload } = loaded;
   const loadState = !hydrated ? 'loading' : loaded.loadState;
-  const [tab, setTab] = useState<Tab>('score');
+  const liveShare = useLiveShare(record?.id);
+  const [loadingLatest, setLoadingLatest] = useState(false);
+  const [latestError, setLatestError] = useState('');
+  const [tab, setTab] = useState<MatchTab>('score');
   const [extra, setExtra] = useState<ExtraKind | null>(null);
   const [wicketOpen, setWicketOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -55,6 +55,7 @@ export default function LiveMatchScreen() {
 
   const match = record ? activeMatch(record) : null;
   const live = record ? matchStatus(record) === 'live' : false;
+  const fullTime = useFullTimeMoment(record);
   const view = useMemo(() => (record && match ? scoreView(match, nameOfFor(record)) : null), [record, match]);
   // Splash cards follow the match the scorer drives (a finished super over included).
   const { moment, dismiss } = useMatchMoment(
@@ -89,8 +90,7 @@ export default function LiveMatchScreen() {
   const overNumber = Math.floor((match.innings === 0 ? match.inn1 : match.inn2).balls / 6) + 1;
   const notice = pinnedNotice(match, view, nameOf);
   const closeMoment = () => { if (moment) dismiss(moment); };
-  const cardMatches: { label: string; match: Match }[] = [{ label: 'Match', match: record.match }];
-  if (record.superOver) cardMatches.push({ label: superOverLabel(record.superOver), match: record.superOver });
+  const title = `${record.teamNames.Warriors} vs ${record.teamNames.Hustlers}`;
 
   const onRuns = (runs: number) => {
     (runs >= 4 ? haptic.boundary : haptic.tap)();
@@ -116,7 +116,25 @@ export default function LiveMatchScreen() {
   const shareScore = () => {
     setMenuOpen(false);
     const status = resultLine(record) || 'Live';
-    Share.share({ message: `${record.teamNames.Warriors} vs ${record.teamNames.Hustlers} at ${record.booking.turfName}\n${scoreLine(record)}\n${status}` }).catch(() => undefined);
+    Share.share({ message: `${title} at ${record.booking.turfName}\n${scoreLine(record)}\n${status}` }).catch(() => undefined);
+  };
+  const shareLive = () => {
+    setMenuOpen(false);
+    if (liveShare.code) void shareWatchCode(liveShare.code, title);
+  };
+  // Another phone of this account scored since: carry on from the server's copy.
+  const loadLatest = async () => {
+    if (!liveShare.code) return;
+    setLoadingLatest(true);
+    setLatestError('');
+    try {
+      await continueFromCode(liveShare.code, user?.id ?? null);
+      reload();
+    } catch (error) {
+      setLatestError(apiErrorMessage(error, 'Could not load the latest score. Please try again.'));
+    } finally {
+      setLoadingLatest(false);
+    }
   };
 
   const scoring = match.phase === 'play';
@@ -147,25 +165,29 @@ export default function LiveMatchScreen() {
   return (
     <Shell
       onBack={goBack}
-      title={`${record.teamNames.Warriors} vs ${record.teamNames.Hustlers}`}
+      title={title}
       subtitle={`Match ${record.match.matchNo || 1} · ${record.booking.turfName}`}
       right={<IconButton icon={MoreHorizontal} label="Match options" onPress={() => setMenuOpen(true)} bg={colors.surfaceHigh} />}
     >
-      <View style={styles.top}>
-        <Alert message={saveError} />
-        <View>
-          <ScoreHeader record={record} match={match} view={view} />
-          {moment ? <MatchMomentCard key={moment.id} moment={moment} reduceMotion={reduceMotion} onDone={dismiss} /> : null}
-        </View>
-        <PinnedNoticeSlot notice={notice} reduceMotion={reduceMotion} gap={space.sm} />
-        <Segmented options={TABS} value={tab} onChange={setTab} style={{ marginTop: space.md }} />
-      </View>
-
-      {/* Tabs, and the score tab's innings-break / result panels, ease in when they change. */}
-      <FadeIn key={tab} style={{ flex: 1 }}>
-        {tab === 'score' ? (
-          <ScrollView contentContainerStyle={styles.scoreContent} showsVerticalScrollIndicator={false}>
-            <FadeIn key={match.phase === 'play' && !live ? 'done' : match.phase}>
+      <MatchBoard
+        record={record}
+        match={match}
+        view={view}
+        tab={tab}
+        onTab={setTab}
+        moment={moment}
+        onMomentDone={dismiss}
+        notice={notice}
+        reduceMotion={reduceMotion}
+        banner={(
+          <>
+            <Alert message={saveError || latestError} />
+            <LiveShareBar state={liveShare} onShare={shareLive} onLoadLatest={() => { void loadLatest(); }} loadingLatest={loadingLatest} />
+          </>
+        )}
+        scoreTab={(
+          // The innings-break / result panels ease in when they change.
+          <FadeIn key={match.phase === 'play' && !live ? 'done' : match.phase}>
             {match.phase === 'innings_break' ? (
               <InningsBreakPanel record={record} match={match} onStart={() => { haptic.tap(); scorer.startSecondInnings(); }} onUndo={onUndo} canUndo={scorer.canUndo} />
             ) : !live ? (
@@ -180,24 +202,18 @@ export default function LiveMatchScreen() {
             ) : (
               <CreasePanel view={view} />
             )}
-            </FadeIn>
-          </ScrollView>
-        ) : tab === 'card' ? (
-          <ScorecardTab record={record} matches={cardMatches} />
-        ) : tab === 'overs' ? (
-          <OversTab record={record} match={match} />
-        ) : (
-          <FeedTab record={record} match={match} />
+          </FadeIn>
         )}
-      </FadeIn>
+      />
 
       {dock ? <View style={styles.dock}>{dock}</View> : null}
 
       <ExtraSheet kind={extra} fielders={fielders} onClose={() => setExtra(null)} onSubmit={onExtra} />
       <WicketSheet visible={wicketOpen} view={view} fielders={fielders} onClose={() => setWicketOpen(false)} onSubmit={onWicket} />
 
-      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title="Match options" subtitle="Every ball is saved on this phone as you score.">
+      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title="Match options" subtitle="Every ball is saved on this phone as you score, and sent to people watching.">
         <View style={{ gap: space.md }}>
+          {liveShare.code ? <Button title={`Share live code · ${liveShare.code}`} icon={Radio} onPress={shareLive} /> : null}
           <Button title="Share score" icon={Share2} variant="secondary" onPress={shareScore} />
           {live ? <Button title="End match now" icon={CircleOff} variant="danger" onPress={() => { setMenuOpen(false); setConfirmEnd(true); }} /> : null}
         </View>
@@ -211,33 +227,19 @@ export default function LiveMatchScreen() {
         onConfirm={() => { setConfirmEnd(false); scorer.abandon(); }}
         onCancel={() => setConfirmEnd(false)}
       />
+      {fullTime.show ? (
+        <FullTimeMoment
+          record={record}
+          watchCode={liveShare.code}
+          onClose={fullTime.close}
+          onScorecard={() => setTab('card')}
+          onSuperOver={() => { haptic.tap(); startSuperOver(); }}
+        />
+      ) : null}
     </Shell>
   );
 }
 
-/** Full-height frame: back button, title and an optional action, then the screen's content. */
-const Shell: React.FC<{ onBack: () => void; title?: string; subtitle?: string; right?: React.ReactNode; children: React.ReactNode }> = ({ onBack, title, subtitle, right, children }) => {
-  useTheme();
-  return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <GlowBackground height={360} />
-      <View style={styles.bar}>
-        <IconButton icon={ArrowLeft} label="Go back" onPress={onBack} bg={colors.surfaceHigh} />
-        <View style={{ flex: 1 }}>
-          {title ? <Text style={type.h3} numberOfLines={1}>{title}</Text> : null}
-          {subtitle ? <Text style={type.small} numberOfLines={1}>{subtitle}</Text> : null}
-        </View>
-        {right}
-      </View>
-      {children}
-    </SafeAreaView>
-  );
-};
-
 const styles = createStyles(() => ({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.md },
-  top: { paddingHorizontal: space.lg },
-  scoreContent: { padding: space.lg, paddingBottom: space.xl },
   dock: { backgroundColor: colors.chrome, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.sm },
 }));

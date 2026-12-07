@@ -6,8 +6,12 @@ import { loginSuccess } from '../../features/auth/authSlice';
 import { ownerOnboardingService } from '../../services/ownerOnboardingService';
 import styles from '../Login/Login.module.css';
 import { apiErrorMessage } from '../../utils/apiError';
+import ApplicationMoment from './ApplicationMoment';
 
-type Invitation = { name: string; email: string; phone: string; turfName: string; turfLocation: string; requiresPassword: boolean };
+type Invitation = {
+  id: string; name: string; email: string; phone: string; turfName: string; turfLocation: string; requiresPassword: boolean;
+  createdAt: string; invitedAt: string | null;
+};
 
 export default function OwnerRegistration() {
   const [searchParams] = useSearchParams();
@@ -17,6 +21,8 @@ export default function OwnerRegistration() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState(() => token ? '' : 'This registration link is missing its invitation token.');
   const [loading, setLoading] = useState(Boolean(token));
+  // "You're in" (design 38) opens over the form when the invitation checks out.
+  const [welcomed, setWelcomed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -42,7 +48,7 @@ export default function OwnerRegistration() {
       const account = await ownerOnboardingService.completeRegistration(token, invitation?.requiresPassword ? password : undefined);
       dispatch(loginSuccess(account));
       navigate('/owner', { replace: true });
-    } catch (e: any) { setError(apiErrorMessage(e, 'Registration could not be completed. Ask the platform team to send a new link.')); }
+    } catch (e) { setError(apiErrorMessage(e, 'Registration could not be completed. Ask the platform team to send a new link.')); }
     finally { setSubmitting(false); }
   };
 
@@ -60,5 +66,14 @@ export default function OwnerRegistration() {
       </form>
     </> : <p className={styles.helperText}>Ask the platform team to review your application and send a fresh registration link.</p>}
     <p className={styles.helperText}><Link to="/login" className={styles.helperLink}>Return to login</Link></p>
-  </div></div></section></div>;
+  </div></div></section>
+    {invitation && !welcomed && (
+      <ApplicationMoment
+        application={{ ...invitation, status: 'INVITED', reviewNote: null, updatedAt: invitation.invitedAt || invitation.createdAt, completedAt: null }}
+        onClose={() => setWelcomed(true)}
+        primary={{ label: 'Finish registration', icon: ArrowRight, onClick: () => setWelcomed(true) }}
+        secondary={[{ label: "I'll do it later", onClick: () => navigate('/') }]}
+      />
+    )}
+  </div>;
 }

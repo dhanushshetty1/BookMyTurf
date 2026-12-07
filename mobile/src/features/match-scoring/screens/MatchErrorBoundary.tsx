@@ -22,3 +22,20 @@ export function MatchErrorBoundary({ retry }: ErrorBoundaryProps) {
     </Screen>
   );
 }
+
+/** The same for someone watching a match: nothing of theirs is at stake. */
+export function WatchErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <Screen edges={['top', 'bottom']}>
+      <EmptyState
+        icon={TriangleAlert}
+        title="Something went wrong"
+        message="This match could not be shown. Try again, or check the code."
+        action={<>
+          <Button title="Try again" onPress={() => { void retry(); }} />
+          <Button title="Enter another code" variant="ghost" onPress={() => router.replace('/watch')} style={{ marginTop: 8 }} />
+        </>}
+      />
+    </Screen>
+  );
+}

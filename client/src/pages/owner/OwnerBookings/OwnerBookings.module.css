@@ -262,6 +262,7 @@
 .tagWalkIn { color: #B45309; background: rgba(245, 158, 11, 0.14); }
 .tagPending { color: #1D4ED8; background: rgba(59, 130, 246, 0.12); }
 .tagCancelled { color: #B91C1C; background: rgba(239, 68, 68, 0.1); }
+.tagOffer { color: #15803D; background: rgba(22, 163, 74, 0.12); }
 
 .tagLive { color: #fff; background: #15803D; }
 
@@ -356,3 +357,12 @@
   .search, .dateFilter { flex: 1 1 100%; }
   .title { font-size: 1.8rem; }
 }
+.tagCheckedIn { color: #3D6B00; background: rgba(118, 186, 27, 0.16); }
+
+/* Why the venue is calling a game off (shown to the player). */
+.reasons { border: 0; margin: 0 0 1rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+.reasons legend { width: 100%; text-align: center; margin-bottom: 0.5rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7280; }
+.reason { display: inline-flex; align-items: center; padding: 0.4rem 0.85rem; border-radius: 999px; border: 1px solid #d1d5db; cursor: pointer; font-size: 0.9rem; font-weight: 600; }
+.reason input { position: absolute; opacity: 0; pointer-events: none; }
+.reason:focus-within { outline: 3px solid #76BA1B; outline-offset: 2px; }
+.reasonOn { background: #0A2647; border-color: #0A2647; color: #FFFFFF; }

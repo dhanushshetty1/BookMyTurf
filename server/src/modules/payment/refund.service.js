@@ -1,4 +1,5 @@
 import * as refundRepo from './refund.repo.js';
+import { logger } from '../../core/config/logger.js';
 
 const API_ROOT = 'https://api.razorpay.com/v1';
 const getMaxAttempts = () => Math.max(1, Number(process.env.REFUND_MAX_ATTEMPTS) || 5);
@@ -137,9 +138,9 @@ export const processDueRefunds = async () => {
     try {
       await processRefund(refund);
     } catch (error) {
-      console.error(`Refund ${refund.id} processing failed:`, error.message);
+      logger.error('Refund processing failed', error, { refundId: refund.id });
       await deferOrReconcile(refund, error).catch((updateError) => {
-        console.error(`Refund ${refund.id} state could not be saved:`, updateError.message);
+        logger.error('Refund state could not be saved', updateError, { refundId: refund.id });
       });
     }
   }

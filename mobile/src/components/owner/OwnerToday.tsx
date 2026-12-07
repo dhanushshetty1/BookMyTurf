@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { CalendarClock, CheckCircle2, ChevronRight, ScanLine, XCircle, Zap } from 'lucide-react-native';
+import { CalendarClock, CheckCircle2, ChevronRight, LayoutGrid, QrCode, ScanLine, XCircle, Zap } from 'lucide-react-native';
 import { Alert, Badge, Button, Card, EmptyState, Input, Loader, SectionHeader, SummaryStrip } from '../ui';
 import { colors, fonts, radius, space, type, createStyles } from '../ui/theme';
 import { useTheme } from '../ui/useTheme';
@@ -9,10 +9,21 @@ import { bookingService, type OwnerOverview, type OwnerTodayGame } from '../../s
 import { formatDayLabel, formatTime, rupees } from '../../utils/format';
 import { useNow } from '../../utils/useNow';
 import { findByCode, gameProgress, gameState, splitGames, timeToGo } from '../../utils/liveGames';
+import { haptics } from '../../lib/haptics';
+import { PassScanner } from './PassScanner';
+import { NotifyNudge } from './NotifyNudge';
+import { GateScanMoment } from './GateScanMoment';
+import { gateRefusalFrom, gateState, type GateScan } from '../../utils/gateScan';
 
 type Props = {
   onOfflineBooking: () => void;
   onOpenBookings: () => void;
+  /** Opens Bookings searched for an entry code (from a gate scan). */
+  onFindBooking: (code: string) => void;
+  /** Opens the assistant (a pass that won't check in). */
+  onHelp: () => void;
+  /** Opens the day board (every court, hour by hour). */
+  onOpenBoard: () => void;
 };
 
 const courtsLabel = (game: OwnerTodayGame) => `${game.courts.join(', ') || 'Court'}${game.bookingType === 'HALF' ? ' · Half court' : ''}`;
@@ -23,7 +34,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 const POLL_MS = 2 * 60_000;
 
 /** The owner's first screen: who is on court now, what's next, and today's takings. Same as the website. */
-export function OwnerToday({ onOfflineBooking, onOpenBookings }: Props) {
+export function OwnerToday({ onOfflineBooking, onOpenBookings, onFindBooking, onHelp, onOpenBoard }: Props) {
   useTheme();
   const [data, setData] = useState<OwnerOverview | null>(null);
   const [error, setError] = useState('');
@@ -68,6 +79,7 @@ export function OwnerToday({ onOfflineBooking, onOpenBookings }: Props) {
       <Text style={type.eyebrow}>{formatDayLabel(`${data.date}T12:00:00+05:30`)}</Text>
       <Text style={type.h1}>Today</Text>
       <Alert message={error} style={{ marginTop: space.sm }} />
+      <NotifyNudge />
 
       <LiveNow live={groups.live} soon={groups.soon} next={groups.later[0]} now={now} />
 
@@ -87,9 +99,12 @@ export function OwnerToday({ onOfflineBooking, onOpenBookings }: Props) {
         ]}
       />
 
-      <Button title="Walk-in booking" icon={Zap} onPress={onOfflineBooking} style={styles.blockSm} />
+      <View style={[styles.blockSm, { flexDirection: 'row', gap: space.sm }]}>
+        <Button title="Walk-in booking" icon={Zap} onPress={onOfflineBooking} style={{ flex: 1 }} />
+        <Button title="Day board" icon={LayoutGrid} variant="secondary" onPress={onOpenBoard} style={{ flex: 1 }} />
+      </View>
 
-      <CodeCheck games={schedule} now={now} />
+      <CodeCheck games={schedule} now={now} onCheckedIn={() => void load()} onFindBooking={onFindBooking} onHelp={onHelp} />
 
       {/* Schedule */}
       <SectionHeader
@@ -113,39 +128,128 @@ export function OwnerToday({ onOfflineBooking, onOpenBookings }: Props) {
   );
 }
 
-/** Look up the entry code a player shows at the gate against today's games. */
-function CodeCheck({ games, now }: { games: OwnerTodayGame[]; now: number }) {
+/**
+ * The gate: scan the QR on a player's pass, or type its code. A code from today's games shows
+ * who it is as you type; Check in marks them arrived (their open pass turns into "You're in").
+ * Every answer opens a full-screen result (GateScanMoment); "Scan next" goes straight back to the camera.
+ */
+function CodeCheck({ games, now, onCheckedIn, onFindBooking, onHelp }: {
+  games: OwnerTodayGame[]; now: number; onCheckedIn: () => void; onFindBooking: (code: string) => void; onHelp: () => void;
+}) {
   useTheme();
   const [code, setCode] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [scan, setScan] = useState<GateScan | null>(null);
+  const [scanBusy, setScanBusy] = useState<'undo' | 'early' | null>(null);
   const match = findByCode(games, code);
   const state = match ? gameState(match, now) : null;
   const tone = !match ? colors.danger : state === 'done' ? colors.warning : colors.accent;
+
+  const show = (next: GateScan) => {
+    setScan(next);
+    if (gateState(next) === 'in') haptics.success(); else haptics.warning();
+  };
+
+  const checkIn = async (value: string, early = false) => {
+    setBusy(true);
+    setResult(null);
+    try {
+      show({ pass: await bookingService.checkIn(value, early) });
+      setCode('');
+      onCheckedIn();
+    } catch (err: any) {
+      const refusal = gateRefusalFrom(err?.response?.data, value.trim().toUpperCase());
+      if (refusal) {
+        show({ refusal });
+        setCode('');
+      } else {
+        haptics.warning();
+        setScan(null);
+        setResult({ ok: false, text: apiErrorMessage(err, 'Could not check in this pass. Try again.') });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const undo = async () => {
+    const passCode = scan?.pass?.code;
+    if (!passCode) return;
+    setScanBusy('undo');
+    try {
+      await bookingService.undoCheckIn(passCode);
+      setResult({ ok: true, text: `Check-in undone for ${scan?.pass?.name || 'this pass'}. Scan again when they arrive.` });
+      setScan(null);
+      onCheckedIn();
+    } catch (err) {
+      setScan(null);
+      setResult({ ok: false, text: apiErrorMessage(err, 'Could not undo the check-in. Try again.') });
+    } finally {
+      setScanBusy(null);
+    }
+  };
+
+  const allowEarly = async () => {
+    const passCode = scan?.refusal?.details.code;
+    if (!passCode) return;
+    setScanBusy('early');
+    await checkIn(passCode, true);
+    setScanBusy(null);
+  };
+
   return (
     <Card style={styles.blockSm}>
+      <Text style={type.label}>Gate check-in</Text>
+      <Button title="Scan entry pass" icon={QrCode} onPress={() => { setResult(null); setScanning(true); }} style={{ marginTop: space.sm }} />
       <Input
-        label="Check an entry code"
+        label="Or type the entry code"
         icon={ScanLine}
         value={code}
-        onChangeText={setCode}
+        onChangeText={(text) => { setCode(text); setResult(null); }}
         placeholder="e.g. 145204"
         keyboardType="number-pad"
         autoCorrect={false}
-        containerStyle={{ marginBottom: 0 }}
+        containerStyle={{ marginBottom: 0, marginTop: space.md }}
       />
       <View accessibilityLiveRegion="polite" style={styles.codeResult}>
-        {!code.trim() ? (
-          <Text style={type.small}>Players show this code at the gate.</Text>
+        {result ? (
+          <View style={styles.codeRow}>
+            {result.ok ? <CheckCircle2 size={16} color={colors.accent} /> : <XCircle size={16} color={colors.danger} />}
+            <Text style={[type.small, { flex: 1, color: result.ok ? colors.accent : colors.danger }]}>{result.text}</Text>
+          </View>
+        ) : !code.trim() ? (
+          <Text style={type.small}>Players show a QR and a code on their pass.</Text>
         ) : (
           <View style={styles.codeRow}>
             {match && state !== 'done' ? <CheckCircle2 size={16} color={tone} /> : <XCircle size={16} color={tone} />}
             <Text style={[type.small, { flex: 1, color: tone }]}>
               {match
-                ? `${match.customerName} · ${courtsLabel(match)} · ${formatTime(match.startTimeUTC)}–${formatTime(match.endTimeUTC)} · ${state === 'live' ? 'on now' : state === 'done' ? 'already finished' : `starts ${timeToGo(match, now)}`}`
+                ? `${match.customerName} · ${courtsLabel(match)} · ${formatTime(match.startTimeUTC)}–${formatTime(match.endTimeUTC)} · ${match.checkedInAt ? `checked in ${formatTime(match.checkedInAt)}` : state === 'live' ? 'on now' : state === 'done' ? 'already finished' : `starts ${timeToGo(match, now)}`}`
                 : 'No booking today with this code'}
             </Text>
           </View>
         )}
       </View>
+      {code.trim() ? (
+        <Button title="Check in" icon={CheckCircle2} variant="secondary" loading={busy} onPress={() => void checkIn(code)} style={{ marginTop: space.sm }} />
+      ) : null}
+      <PassScanner visible={scanning} onClose={() => setScanning(false)} onScanned={(value) => { setScanning(false); void checkIn(value); }} />
+      {scan ? (
+        <GateScanMoment
+          scan={scan}
+          now={now}
+          busy={scanBusy}
+          onClose={() => setScan(null)}
+          // iOS can't open the camera sheet while the result is still closing, so wait for it.
+          onScanNext={() => { setScan(null); setResult(null); setTimeout(() => setScanning(true), 350); }}
+          onUndo={() => void undo()}
+          onAllowEarly={() => void allowEarly()}
+          onFind={(passCode) => { setScan(null); onFindBooking(passCode); }}
+          onHelp={() => { setScan(null); onHelp(); }}
+        />
+      ) : null}
     </Card>
   );
 }
@@ -229,6 +333,7 @@ function GameGroup({ title, games, variant }: { title: string; games: OwnerToday
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
             <Text style={styles.price}>{rupees(game.totalAmount)}</Text>
+            {game.checkedInAt ? <Badge label="CHECKED IN" tone="success" /> : null}
             {game.isOffline ? <Badge label="WALK-IN" tone="warning" /> : null}
           </View>
         </View>

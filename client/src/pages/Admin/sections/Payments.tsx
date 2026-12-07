@@ -20,9 +20,9 @@ const FILTERS = [
 const NEEDS_HELP = ['FAILED', 'RECONCILIATION_REQUIRED'];
 
 /** Online payments and their refunds. Refunds Razorpay could not finish can be checked again or settled by hand. */
-export default function Payments({ initialStatus, attentionCount }: { initialStatus: string; attentionCount: number }) {
+export default function Payments({ initialStatus, attentionCount, initialSearch = '' }: { initialStatus: string; attentionCount: number; initialSearch?: string }) {
   const { reloadKey, isSuper } = useAdmin();
-  const list = useAdminList<AdminPayment>(adminService.payments, { status: initialStatus, reloadKey });
+  const list = useAdminList<AdminPayment>(adminService.payments, { status: initialStatus, search: initialSearch, reloadKey });
   const [settling, setSettling] = useState<AdminPayment | null>(null);
   const [note, setNote] = useState('');
   const { busy, run } = useAction();

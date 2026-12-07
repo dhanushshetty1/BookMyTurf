@@ -8,6 +8,8 @@ import { authService } from '../../services/authService';
 import styles from './Login.module.css';
 import { apiErrorMessage } from '../../utils/apiError';
 import { homePathFor } from './homePath';
+import { sessionEndedFrom } from '../../utils/signedOut';
+import SignedOutMoment from './SignedOutMoment';
 
 const Login: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -15,7 +17,12 @@ const Login: React.FC = () => {
   const [error, setError] = useState('');
   const [emailNeedsVerification, setEmailNeedsVerification] = useState(false);
   const location = useLocation();
-  // Sent here because the password changed elsewhere or an admin signed this account out.
+  // Sent here because the password changed elsewhere or TurfArena support signed this account
+  // out: "Signed out" says why, then a quiet line stays above the form.
+  const [signedOut, setSignedOut] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get('session') === 'ended' ? sessionEndedFrom({ reason: params.get('reason'), endedAt: params.get('at') }) : null;
+  });
   const [notice, setNotice] = useState(() => (new URLSearchParams(location.search).get('session') === 'ended'
     ? 'You’ve been signed out. Log in again to continue.' : ''));
   const [isLoading, setIsLoading] = useState(false);
@@ -131,6 +138,13 @@ const Login: React.FC = () => {
           </div>
         </div>
       </section>
+      {signedOut && (
+        <SignedOutMoment
+          ended={signedOut}
+          onClose={() => { setSignedOut(null); document.getElementById('email')?.focus(); }}
+          onReset={() => navigate('/forgot-password')}
+        />
+      )}
     </div>
   );
 };

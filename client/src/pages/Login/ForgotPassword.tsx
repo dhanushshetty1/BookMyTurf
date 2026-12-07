@@ -7,6 +7,7 @@ import { authService } from '../../services/authService';
 import { apiErrorMessage } from '../../utils/apiError';
 import { homePathFor } from './homePath';
 import styles from './Login.module.css';
+import { showPasswordChanged } from '../../components/account/AccountMoments';
 
 /** Forgot password: email → 6-digit code → new password, then signed in. */
 const ForgotPassword: React.FC = () => {
@@ -60,6 +61,7 @@ const ForgotPassword: React.FC = () => {
       const session = await authService.resetPassword({ email: email.trim(), code, newPassword: password });
       dispatch(loginSuccess(session));
       navigate(homePathFor(session.role), { replace: true });
+      showPasswordChanged('reset');
     } catch (err) {
       setError(apiErrorMessage(err, 'Could not reset your password. Please try again.'));
     } finally {

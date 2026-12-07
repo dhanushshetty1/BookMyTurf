@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const bookingItemSchema = z.union([
+export const bookingItemSchema = z.union([
   // A specific court and slot.
   z.object({
     courtId: z.string().uuid('Invalid court ID'),
@@ -24,7 +24,9 @@ export const createPaymentOrderSchema = z.object({
     }),
     z.object({
       turfId: z.string().uuid('Invalid turf ID'),
-      items: z.array(bookingItemSchema).min(1, 'Select at least one time slot').max(50, 'A booking can contain at most 50 time slots')
+      items: z.array(bookingItemSchema).min(1, 'Select at least one time slot').max(50, 'A booking can contain at most 50 time slots'),
+      // A coupon code the player typed (the best automatic offer applies either way).
+      code: z.string().trim().max(30, 'That code is too long').optional()
     })
   ])
 });

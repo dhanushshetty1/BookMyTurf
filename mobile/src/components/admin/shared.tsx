@@ -7,7 +7,7 @@ import { useTheme } from '../ui/useTheme';
 import { apiErrorMessage } from '../../services/api';
 import { statusLabel } from '../../utils/adminLabels';
 
-export type AdminSection = 'overview' | 'venues' | 'people' | 'bookings' | 'payments' | 'requests' | 'activity' | 'settings';
+export type AdminSection = 'overview' | 'venues' | 'people' | 'bookings' | 'payments' | 'offers' | 'requests' | 'activity' | 'settings' | 'assistant';
 
 /** What every admin section can reach. */
 export interface AdminCtx {
@@ -17,7 +17,7 @@ export interface AdminCtx {
   notify: (message: string, tone?: 'success' | 'error') => void;
   /** Something changed: reload the overview and the open lists. */
   changed: () => void;
-  go: (section: AdminSection, status?: string) => void;
+  go: (section: AdminSection, status?: string, search?: string) => void;
   openVenue: (id: string) => void;
   openPerson: (id: string) => void;
 }
@@ -35,14 +35,14 @@ const EMPTY: PageResult<never> = { items: [], page: 1, pageSize: 25, total: 0, t
 /** One paged, searchable admin list (same behaviour as the website's useAdminList). */
 export function useAdminList<T>(
   fetcher: (params: Record<string, string>) => Promise<PageResult<T>>,
-  { status: initialStatus = '', role: initialRole = '' }: { status?: string; role?: string } = {},
+  { status: initialStatus = '', role: initialRole = '', search: initialSearch = '' }: { status?: string; role?: string; search?: string } = {},
 ) {
   const { reloadKey } = useAdmin();
   const [data, setData] = useState<PageResult<T>>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [search, setSearch] = useState(initialSearch);
   const [status, setStatusState] = useState(initialStatus);
   const [role, setRoleState] = useState(initialRole);
   const [page, setPage] = useState(1);

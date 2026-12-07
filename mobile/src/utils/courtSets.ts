@@ -3,6 +3,7 @@
  * Each court is still a normal court with its own slots; these helpers group them by time.
  */
 import { toIsoDateKey } from './format';
+import type { SlotOffer } from '../services/offers';
 
 export type CourtSurface = 'HARD' | 'CLAY' | 'GRASS' | 'SYNTHETIC' | 'WOOD';
 
@@ -58,7 +59,7 @@ export function groupCourts<C extends { id: string; name?: string; courtSetId?: 
   return entries;
 }
 
-type SlotLike = { id: string; startTimeUTC: string; endTimeUTC: string; status: string; price?: number | null };
+type SlotLike = { id: string; startTimeUTC: string; endTimeUTC: string; status: string; price?: number | null; offer?: SlotOffer | null };
 type CourtLike = { id: string; name: string; status: string; slots?: SlotLike[] };
 
 export interface SetTime<C extends CourtLike = CourtLike> {

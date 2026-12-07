@@ -1,7 +1,8 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import type { Turf } from '../../types/venue';
 
 interface TurfState {
-  turfs: any[];
+  turfs: Turf[];
   loading: boolean;
   error: string | null;
 }
@@ -16,7 +17,7 @@ const turfSlice = createSlice({
   name: 'turf',
   initialState,
   reducers: {
-    setTurfs: (state, action: PayloadAction<any[]>) => {
+    setTurfs: (state, action: PayloadAction<Turf[]>) => {
       state.turfs = action.payload;
     },
     setLoading: (state, action: PayloadAction<boolean>) => {

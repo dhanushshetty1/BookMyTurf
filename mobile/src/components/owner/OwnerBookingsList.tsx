@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Calendar, Eye, EyeOff, Search, XCircle } from 'lucide-react-native';
+import { venueReason } from '../../utils/bookingMoments';
 import { Alert, Badge, Button, Chip, ConfirmDialog, DateField, EmptyState, Input, Loader } from '../ui';
 import { colors, fonts, radius, space, type, createStyles } from '../ui/theme';
 import { useTheme } from '../ui/useTheme';
@@ -22,8 +23,12 @@ const EMPTY_MESSAGES: Record<BookingView, string> = {
   ALL: 'No bookings yet.',
 };
 
+/** Why a venue calls a game off (the website offers the same). */
+const CANCEL_REASONS = ['Rain', 'Maintenance', 'Venue closed', 'Other'] as const;
+type CancelReason = (typeof CANCEL_REASONS)[number];
+
 /** Every booking at the owner's turf, by day: look up a code or cancel. Same rules as the website. */
-export function OwnerBookingsList() {
+export function OwnerBookingsList({ initialSearch = '' }: { initialSearch?: string } = {}) {
   useTheme();
   const [bookings, setBookings] = useState<any[]>([]);
   // Recent bookings load first; "Show older bookings" pages back from here.
@@ -34,10 +39,13 @@ export function OwnerBookingsList() {
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
   const [revealed, setRevealed] = useState<string[]>([]);
-  const [view, setView] = useState<BookingView>('UPCOMING');
+  // Opened from a gate scan ("View booking"): that pass, whatever its state.
+  const [view, setView] = useState<BookingView>(initialSearch ? 'ALL' : 'UPCOMING');
   const [date, setDate] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
   const [cancelId, setCancelId] = useState<string | null>(null);
+  // Why the venue is calling it off: the player sees it ("Called off · Rain").
+  const [cancelReason, setCancelReason] = useState<CancelReason>('Rain');
   const [busy, setBusy] = useState(false);
   const now = useNow();
 
@@ -73,7 +81,7 @@ export function OwnerBookingsList() {
   const cancelBooking = async (id: string) => {
     setActionError('');
     setBusy(true);
-    try { await bookingService.updateBookingStatus(id, 'CANCELLED'); await load(); }
+    try { await bookingService.updateBookingStatus(id, 'CANCELLED', cancelReason); await load(); }
     catch (err) { setActionError(apiErrorMessage(err, 'Could not update this booking. Please try again.')); }
     finally { setBusy(false); setCancelId(null); }
   };
@@ -131,16 +139,19 @@ export function OwnerBookingsList() {
                   <View style={{ flex: 1, gap: 3 }}>
                     <View style={styles.rowTop}>
                       <Text style={[type.h3, { flex: 1 }, cancelled && { textDecorationLine: 'line-through' }]} numberOfLines={1}>{customerName(b)}</Text>
-                      <Text style={styles.price}>{rupees(b.totalAmount)}</Text>
+                      {/* A TurfArena offer is paid by the platform: the venue still earns the full price. */}
+                      <Text style={styles.price}>{rupees(b.totalAmount + (b.discountFundedBy === 'PLATFORM' ? b.discountAmount || 0 : 0))}</Text>
                     </View>
                     <Text style={type.small} numberOfLines={1}>
                       {b.court?.name || 'Court'}{b.bookingType === 'HALF' ? ' · Half court' : ''}{b.bookingCode ? ` · Code ${b.bookingCode}` : ''}
                     </Text>
                     <View style={styles.tags}>
                       {live ? <Badge label="LIVE" tone="live" /> : null}
-                      {cancelled ? <Badge label="CANCELLED" tone="danger" /> : null}
+                      {cancelled ? <Badge label={b.cancelledBy === 'VENUE' ? `CALLED OFF${venueReason(b) ? ` · ${venueReason(b).toUpperCase()}` : ''}` : b.cancelledBy === 'PLAYER' ? 'CANCELLED BY PLAYER' : 'CANCELLED'} tone="danger" /> : null}
+                      {!cancelled && b.checkedInAt ? <Badge label="CHECKED IN" tone="success" /> : null}
                       {b.bookingStatus === 'PENDING' ? <Badge label="AWAITING PAYMENT" tone="info" /> : null}
                       {!cancelled && b.isOffline ? <Badge label="WALK-IN" tone="warning" /> : null}
+                      {b.discountAmount ? <Badge label={b.discountFundedBy === 'PLATFORM' ? 'TURFARENA OFFER' : `YOUR OFFER −${rupees(b.discountAmount)}`} tone="success" /> : null}
                     </View>
                     {phone ? (
                       <Pressable
@@ -158,7 +169,7 @@ export function OwnerBookingsList() {
                         checkout releases itself when its hold runs out. */}
                     {b.bookingStatus === 'CONFIRMED' && !finished ? (
                       <View style={styles.actions}>
-                        <Button title="Cancel" icon={XCircle} small variant="danger" disabled={busy} onPress={() => setCancelId(b.id)} />
+                        <Button title="Cancel" icon={XCircle} small variant="danger" disabled={busy} onPress={() => { setCancelReason('Rain'); setCancelId(b.id); }} />
                       </View>
                     ) : null}
                   </View>
@@ -183,7 +194,19 @@ export function OwnerBookingsList() {
       <ConfirmDialog
         visible={Boolean(cancelId)}
         title="Cancel this booking?"
-        message={`${bookings.find((b) => b.id === cancelId)?.bookingGroupId ? 'This is a multi-slot booking: all its time slots share one entry pass and payment, so they will all be cancelled together. ' : ''}This can't be undone. If the player paid online, the refund goes back to their original payment method within 5–7 business days.`}
+        message={(
+          <View style={{ marginTop: space.sm, gap: space.md }}>
+            <Text style={[type.body, { textAlign: 'center' }]}>
+              {`${bookings.find((b) => b.id === cancelId)?.bookingGroupId ? 'This is a multi-slot booking: all its time slots share one entry pass and payment, so they will all be cancelled together. ' : ''}This can't be undone. If the player paid online, they get a full refund to how they paid.`}
+            </Text>
+            <Text style={[type.label, { textAlign: 'center' }]}>Why? The player sees this</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center' }}>
+              {CANCEL_REASONS.map((reason) => (
+                <Chip key={reason} label={reason} active={cancelReason === reason} onPress={() => setCancelReason(reason)} />
+              ))}
+            </View>
+          </View>
+        )}
         confirmLabel="Yes, cancel booking"
         cancelLabel="No, keep it"
         busy={busy}

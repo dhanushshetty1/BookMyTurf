@@ -452,3 +452,6 @@
     height: 40px;
   }
 }
+
+/* What an offer took off this booking. */
+.savedMeta { color: #15803D; font-weight: 600; }

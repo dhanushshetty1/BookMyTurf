@@ -1462,6 +1462,12 @@
   color: #BDE7CC;
 }
 
+.slotBtn.selected {
+  --slot-offer-accent: #BDE7CC;
+  --slot-offer-muted: rgba(255, 255, 255, 0.7);
+  --slot-offer-strong: #FFFFFF;
+}
+
 .slotBtn.selected::after {
   content: '';
   position: absolute;
@@ -1831,7 +1837,7 @@
   color: var(--heading-color);
 }
 
-.footerTotal span {
+.footerPrice {
   color: var(--primary-green);
 }
 
@@ -2293,8 +2299,9 @@
     white-space: nowrap;
   }
 
-  .footerTotal span {
-    display: block;
+  .footerPrice {
+    display: flex;
+    justify-content: flex-end;
     font-size: 0.95rem;
   }
 
@@ -2497,3 +2504,4 @@
   font-weight: 700;
   cursor: pointer;
 }
+

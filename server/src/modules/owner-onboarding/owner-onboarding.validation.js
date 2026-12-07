@@ -12,6 +12,10 @@ export const ownerApplicationSchema = z.object({
   }),
 });
 
+export const ownerApplicationStatusSchema = z.object({
+  params: z.object({ id: z.string().uuid('Invalid application') }),
+});
+
 export const ownerInviteDetailsSchema = z.object({
   params: z.object({ token: z.string().min(40).max(100) }),
 });

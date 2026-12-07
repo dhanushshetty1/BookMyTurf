@@ -5,7 +5,9 @@ import { Building2, KeyRound, LogIn, LogOut, Pencil, Ticket, Trash2, Trophy, Use
 import { Alert, Button, Display, Screen, SummaryStrip } from '../../components/ui';
 import { AboutSection } from '../../components/profile/AboutSection';
 import { ThemePicker } from '../../components/profile/ThemePicker';
+import { NotificationsGroup } from '../../components/profile/NotificationsGroup';
 import { AppVersionFooter, Group, IdentityCard, MenuRow } from '../../components/profile/ProfileParts';
+import { showAccountMoment } from '../../components/launch/AccountMoments';
 import { ChangePasswordSheet, DeleteAccountSheet, EditProfileSheet, type Profile } from '../../components/profile/AccountSheets';
 import { colors, space, type, createStyles } from '../../components/ui/theme';
 import { useTheme } from '../../components/ui/useTheme';
@@ -15,6 +17,7 @@ import { bookingsResource, useResource } from '../../lib/appData';
 import { loginSuccess, logout, useAppDispatch, useAppSelector } from '../../store';
 import { splitBookings } from '../../utils/bookings';
 import { useNow } from '../../utils/useNow';
+import { useLogoutConfirm } from '../../components/auth/useLogoutConfirm';
 
 /** Profile tab: the player's account, their game stats, settings, and About TurfArena at the end. */
 export default function ProfileScreen() {
@@ -53,6 +56,7 @@ function PlayerProfile() {
   const [sheet, setSheet] = useState<'edit' | 'password' | 'delete' | null>(null);
   const [notice, setNotice] = useState('');
   const savedMatches = useSavedMatches(user.id);
+  const { askLogout, logoutDialog } = useLogoutConfirm();
 
   // Fresh profile and bookings each time the tab is shown; a failed load keeps what we have.
   useFocusEffect(useCallback(() => {
@@ -81,6 +85,7 @@ function PlayerProfile() {
     setSheet(null);
     dispatch(logout());
     router.replace('/');
+    showAccountMoment({ kind: 'deleted' });
   };
 
   return (
@@ -110,9 +115,11 @@ function PlayerProfile() {
         <MenuRow icon={Building2} label="List your turf" detail="For owners" onPress={() => router.push('/owner-apply')} />
       </Group>
 
+      <NotificationsGroup />
+
       <Group title="Appearance" plain><ThemePicker /></Group>
 
-      <Button title="Log out" icon={LogOut} variant="secondary" onPress={() => dispatch(logout())} style={{ marginTop: space.xl }} />
+      <Button title="Log out" icon={LogOut} variant="secondary" onPress={askLogout} style={{ marginTop: space.xl }} />
 
       <View style={{ marginTop: space.xxl }}><AboutSection /></View>
 
@@ -122,8 +129,9 @@ function PlayerProfile() {
       <AppVersionFooter />
 
       {sheet === 'edit' ? <EditProfileSheet profile={profile} onClose={() => setSheet(null)} onSaved={onSaved} /> : null}
-      {sheet === 'password' ? <ChangePasswordSheet onClose={() => setSheet(null)} onChanged={() => { setSheet(null); setNotice('Password changed. You’ve been signed out on your other devices.'); }} /> : null}
+      {sheet === 'password' ? <ChangePasswordSheet onClose={() => setSheet(null)} onChanged={() => { setSheet(null); showAccountMoment({ kind: 'password', via: 'change', at: new Date().toISOString() }); }} /> : null}
       {sheet === 'delete' ? <DeleteAccountSheet onClose={() => setSheet(null)} onDeleted={onDeleted} /> : null}
+      {logoutDialog}
     </Screen>
   );
 }

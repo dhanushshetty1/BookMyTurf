@@ -1,14 +1,17 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { ChevronDown, ChevronUp, Clock, Moon, Sun, Sunset } from 'lucide-react';
 import { formatTime } from '../../utils/formatTime';
 import { courtSetDetails, setDates, setTimesForDate, type CourtSet } from '../../utils/courtSets';
 import DateSlider from './DateSlider';
+import HappyHourNote from '../../components/offers/HappyHourNote';
+import SlotOfferPrice from '../../components/offers/SlotOfferPrice';
+import type { SlotOffer } from '../../services/offerService';
 import styles from './TurfDetails.module.css';
 
 /** "Any court" in the cart: the server books a free court of the set at this time. */
 export type AnyCourtPick = { courtSetId: string; startTimeUTC: string; endTimeUTC: string; amount: number };
 
-type PanelSlot = { id: string; startTimeUTC: string; endTimeUTC: string; status: string; price?: number | null };
+type PanelSlot = { id: string; startTimeUTC: string; endTimeUTC: string; status: string; price?: number | null; offer?: SlotOffer | null };
 type PanelCourt = { id: string; name: string; status: string; slots?: PanelSlot[] };
 
 const getHourInIndia = (dateInput: string) => Number(new Intl.DateTimeFormat('en-GB', {
@@ -28,19 +31,19 @@ const timeRange = (start: string, end: string) => `${formatTime(start)} - ${form
  * then a time; each time shows how many courts are free. "Book any free court" lets the server
  * assign one, or a specific court can be chosen.
  */
-const CourtSetPanel: React.FC<{
+function CourtSetPanel<C extends PanelCourt>({ set, courts, now, rateForDate, amountForSlot, anyPicks, chosenSlotIds, onAddAny, onRemoveAny, onChooseCourt, onRemoveCourt }: {
   set: CourtSet;
-  courts: PanelCourt[];
+  courts: C[];
   now: number;
-  rateForDate: (court: PanelCourt, date: string | null) => number;
-  amountForSlot: (court: PanelCourt, slot: PanelSlot) => number;
+  rateForDate: (court: C, date: string | null) => number;
+  amountForSlot: (court: C, slot: PanelSlot) => number;
   anyPicks: AnyCourtPick[];
   chosenSlotIds: Set<string>;
   onAddAny: (pick: AnyCourtPick) => void;
   onRemoveAny: (startTimeUTC: string) => void;
-  onChooseCourt: (court: PanelCourt, slot: PanelSlot) => void;
+  onChooseCourt: (court: C, slot: PanelSlot) => void;
   onRemoveCourt: (slotId: string) => void;
-}> = ({ set, courts, now, rateForDate, amountForSlot, anyPicks, chosenSlotIds, onAddAny, onRemoveAny, onChooseCourt, onRemoveCourt }) => {
+}) {
   const dates = setDates(courts, now);
   const [pickedDate, setPickedDate] = useState<string | null>(null);
   const [openStart, setOpenStart] = useState<string | null>(null);
@@ -70,6 +73,7 @@ const CourtSetPanel: React.FC<{
 
         <h3>Available Times</h3>
         <p className={styles.slotSelectionHint}>Each time shows how many courts are free. Book any free court, or choose one.</p>
+        <HappyHourNote slots={rows.flatMap((row) => row.free.map((f) => f.slot))} />
         {rows.length > 0 ? DAY_PARTS.map(({ title, Icon, test }) => {
           const partRows = rows.filter((row) => test(getHourInIndia(row.start)));
           if (!partRows.length) return null;
@@ -106,7 +110,9 @@ const CourtSetPanel: React.FC<{
                           <strong className={full ? styles.setTimeFull : ''}>
                             {full ? 'Full' : picked ? `${picked} added` : `${available} of ${row.total} free`}
                           </strong>
-                          {amount !== null && <small>Rs {amount.toLocaleString('en-IN')}</small>}
+                          {sample?.slot.offer && !full
+                            ? <small><SlotOfferPrice offer={sample.slot.offer} bookingType="FULL" amount={amount} /></small>
+                            : amount !== null && <small>Rs {amount.toLocaleString('en-IN')}</small>}
                         </span>
                         {isOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                       </button>
@@ -168,6 +174,6 @@ const CourtSetPanel: React.FC<{
       </div>
     </>
   );
-};
+}
 
 export default CourtSetPanel;

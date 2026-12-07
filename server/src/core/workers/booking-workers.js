@@ -1,6 +1,17 @@
 import { processExpiredPendingBookings } from '../../modules/booking/booking-expiry.worker.js';
 import { processDueRefunds } from '../../modules/payment/refund.service.js';
 import { processDueEmailNotifications } from './email-notification.worker.js';
+import { processDuePushNotifications } from './push-notification.worker.js';
+import { purgeOldChats } from '../../modules/chat/chat.retention.js';
+import { logger } from '../../core/config/logger.js';
+
+const JOBS = [
+  ['expired holds', processExpiredPendingBookings],
+  ['refunds', processDueRefunds],
+  ['emails', processDueEmailNotifications],
+  ['push notifications', processDuePushNotifications],
+  ['old chats', purgeOldChats],
+];
 
 let timer = null;
 /** The pass in progress, so shutdown can wait for it instead of cutting a refund or email off mid-way. */
@@ -12,11 +23,14 @@ export const startBookingWorkers = () => {
     if (current) return current;
     current = (async () => {
       try {
-        await processExpiredPendingBookings();
-        await processDueRefunds();
-        await processDueEmailNotifications();
-      } catch (error) {
-        console.error('Booking background worker failed:', error);
+        // Each job on its own: one failing (say, the push service is down) doesn't hold up the rest.
+        for (const [name, job] of JOBS) {
+          try {
+            await job();
+          } catch (error) {
+            logger.error(`Background worker "${name}" failed`, error);
+          }
+        }
       } finally {
         current = null;
       }

@@ -1,0 +1,42 @@
+/* Owner moments ("Booked in", "Live now"): pieces inside the shared moment frame (Moment.module.css). */
+.person { display: flex; align-items: center; gap: 12px; }
+.personText { flex: 1; min-width: 0; }
+.personText strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--surf2);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+}
+.payTag {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--fill);
+  color: #0B0F0A;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+}
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.today { margin-top: 12px; }
+.todayRow { display: flex; gap: 40px; }
+.ticket { background: var(--fill); color: #0B0F0A; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 4px; }
+.ticketHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ticketKind { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.codeTag { background: #0B0F0A; color: var(--fill); border-radius: 4px; padding: 3px 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
+.ticketBig { font-family: 'Barlow Condensed', sans-serif; font-weight: 900; font-style: italic; font-size: 44px; line-height: 1.05; text-transform: uppercase; }
+.ticketSub { font-size: 13px; font-weight: 600; }
+.tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
+.tile { border: 1px solid var(--line); background: var(--surf); border-radius: 10px; padding: 12px; min-width: 0; }
+.tile strong { display: block; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; font-style: italic; font-size: 20px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile span { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }

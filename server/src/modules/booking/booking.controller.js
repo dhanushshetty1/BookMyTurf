@@ -40,12 +40,20 @@ export const getOwnerOverview = async (req, res, next) => {
   }
 };
 
+export const getOwnerDay = async (req, res, next) => {
+  try {
+    res.json(await bookingService.getOwnerDay(req.user.id, req.query.date));
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const updateStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { status } = req.body;
+    const { status, reason } = req.body;
     const ownerId = req.user.role === 'OWNER' ? req.user.id : null;
-    const booking = await bookingService.updateStatus(id, status, ownerId);
+    const booking = await bookingService.updateStatus(id, status, ownerId, reason || null);
     res.json(booking);
   } catch (error) {
     if (error.status) res.status(error.status);
@@ -61,6 +69,14 @@ export const cancelOwnBooking = async (req, res, next) => {
   }
 };
 
+export const previewOwnCancellation = async (req, res, next) => {
+  try {
+    res.json(await bookingService.previewOwnCancellation(req.params.id, req.user.id));
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const createOfflineBooking = async (req, res, next) => {
   try {
     const { turfId, courtId, slotId, guestName, guestPhone, guestEmail, bookingType = 'FULL' } = req.body;
@@ -69,6 +85,48 @@ export const createOfflineBooking = async (req, res, next) => {
     res.status(201).json(booking);
   } catch (error) {
     if (error.status) res.status(error.status);
+    next(error);
+  }
+};
+
+export const checkIn = async (req, res, next) => {
+  try {
+    const ownerId = req.user.role === 'OWNER' ? req.user.id : null;
+    res.json(await bookingService.checkIn(req.body.code, ownerId, { early: req.body.early === true }));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const undoCheckIn = async (req, res, next) => {
+  try {
+    const ownerId = req.user.role === 'OWNER' ? req.user.id : null;
+    res.json(await bookingService.undoCheckIn(req.body.code, ownerId));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const checkInStatus = async (req, res, next) => {
+  try {
+    res.json(await bookingService.checkInStatus(req.params.id, req.user.id));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const rescheduleOptions = async (req, res, next) => {
+  try {
+    res.json(await bookingService.rescheduleOptions(req.params.id, req.user.id, req.query.date));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const reschedule = async (req, res, next) => {
+  try {
+    res.json(await bookingService.reschedule(req.params.id, req.user.id, req.body.slotId));
+  } catch (error) {
     next(error);
   }
 };

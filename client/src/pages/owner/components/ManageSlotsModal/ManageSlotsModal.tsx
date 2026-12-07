@@ -14,6 +14,7 @@ import { compareCourtNames, slotBoard, slotBoardDates } from '../../../../utils/
 import { useEscapeKey } from '../../../../hooks/useEscapeKey';
 import { useNow } from '../../../../hooks/useNow';
 import { rupees } from '../../../../utils/money';
+import type { Court, CourtSet, Slot, Turf } from '../../../../types/venue';
 
 /** One court, or every court of a court set (many identical tennis / pickleball courts). */
 type ManageSlotsModalProps = ({ courtId: string; courtSetId?: undefined } | { courtSetId: string; courtId?: undefined }) & {
@@ -121,10 +122,10 @@ const ManageSlotsModal: React.FC<ManageSlotsModalProps> = ({ courtId, courtSetId
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
-  const [singleCourt, setSingleCourt] = useState<any>(null);
+  const [singleCourt, setSingleCourt] = useState<Court | null>(null);
   // Court set mode: "Existing" shows one court at a time; Generate and Availability apply to all or the chosen courts.
-  const [courtSet, setCourtSet] = useState<any>(null);
-  const [setCourts, setSetCourts] = useState<any[]>([]);
+  const [courtSet, setCourtSet] = useState<CourtSet | null>(null);
+  const [setCourts, setSetCourts] = useState<Court[]>([]);
   const [applyTo, setApplyTo] = useState<string[]>([]);
   // Prices and the Generate preview use the set's first court (every court of a set has the same price).
   const court = courtSetId ? setCourts[0] || null : singleCourt;
@@ -143,15 +144,15 @@ const ManageSlotsModal: React.FC<ManageSlotsModalProps> = ({ courtId, courtSetId
     holidayDate: '',
   });
 
-  const fetchCourtDetails = useCallback(() => api.get('/turfs/my-turfs')
+  const fetchCourtDetails = useCallback(() => api.get<Turf[]>('/turfs/my-turfs')
     .then(({ data: allTurfs }) => {
-      const allCourts = allTurfs.flatMap((t: any) => t.courts || []);
+      const allCourts = allTurfs.flatMap((t) => t.courts || []);
       if (courtSetId) {
-        setCourtSet(allTurfs.flatMap((t: any) => t.courtSets || []).find((item: any) => item.id === courtSetId) || null);
-        setSetCourts(allCourts.filter((item: any) => item.courtSetId === courtSetId).sort((a: any, b: any) => compareCourtNames(a.name, b.name)));
+        setCourtSet(allTurfs.flatMap((t) => t.courtSets || []).find((item) => item.id === courtSetId) || null);
+        setSetCourts(allCourts.filter((item) => item.courtSetId === courtSetId).sort((a, b) => compareCourtNames(a.name, b.name)));
         return;
       }
-      const foundCourt = allCourts.find((item: any) => item.id === courtId);
+      const foundCourt = allCourts.find((item) => item.id === courtId);
       if (foundCourt) setSingleCourt(foundCourt);
     })
     .catch((err) => {
@@ -255,7 +256,7 @@ const ManageSlotsModal: React.FC<ManageSlotsModalProps> = ({ courtId, courtSetId
       else if (courtId) await turfService.bulkAddSlots(courtId, genData);
       onRefresh();
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       setError(apiErrorMessage(err, 'Failed to generate slots.'));
     } finally {
       setIsLoading(false);
@@ -302,7 +303,7 @@ const ManageSlotsModal: React.FC<ManageSlotsModalProps> = ({ courtId, courtSetId
       await fetchCourtDetails();
       onRefresh();
       setSuccessMessage('Holiday availability updated.');
-    } catch (err: any) {
+    } catch (err) {
       setError(apiErrorMessage(err, 'Action failed.'));
     } finally {
       setIsLoading(false);
@@ -313,8 +314,8 @@ const ManageSlotsModal: React.FC<ManageSlotsModalProps> = ({ courtId, courtSetId
   const existingDates = slotBoardDates(boardCourts);
   const todayIso = toIsoDateKey(new Date());
   const activeExistingDate = selectedExistingDate || existingDates.find((date) => date >= todayIso) || existingDates[0] || '';
-  const boardRows = activeExistingDate ? slotBoard<any>(boardCourts, activeExistingDate) : [];
-  const dayCounts = boardRows.flatMap((row) => row.cells).reduce((counts, slot: any) => {
+  const boardRows = activeExistingDate ? slotBoard(boardCourts, activeExistingDate) : [];
+  const dayCounts = boardRows.flatMap((row) => row.cells).reduce((counts, slot) => {
     if (!slot) return counts;
     // "Open" counts only slots players can still book, not ones whose time has passed.
     if (slot.status === 'AVAILABLE') counts.open += Date.parse(slot.startTimeUTC) > now ? 1 : 0;
@@ -358,14 +359,14 @@ const ManageSlotsModal: React.FC<ManageSlotsModalProps> = ({ courtId, courtSetId
     else picker?.click();
   };
 
-  const cellLabel = (slot: any) => {
+  const cellLabel = (slot: Slot) => {
     if (slot.status === 'AVAILABLE') return 'Open';
     if (slot.status === 'BLOCKED') return 'Blocked';
     if (slot.status === 'PARTIALLY_BOOKED') return '½ booked';
     return 'Booked';
   };
 
-  const cellClass = (slot: any) => {
+  const cellClass = (slot: Slot) => {
     if (slot.status === 'AVAILABLE') return styles.cellOpen;
     if (slot.status === 'BLOCKED') return styles.cellBlocked;
     if (slot.status === 'PARTIALLY_BOOKED') return styles.cellHalf;
@@ -522,7 +523,7 @@ const ManageSlotsModal: React.FC<ManageSlotsModalProps> = ({ courtId, courtSetId
                         <thead>
                           <tr>
                             <th scope="col" className={styles.timeCol}>Time</th>
-                            {boardCourts.map((c: any) => (
+                            {boardCourts.map((c) => (
                               <th scope="col" key={c.id} className={c.status !== 'ACTIVE' ? styles.pausedCol : ''}>
                                 {courtSetId ? c.name : 'Status'}
                                 {c.status !== 'ACTIVE' && <small>Paused</small>}
@@ -537,7 +538,7 @@ const ManageSlotsModal: React.FC<ManageSlotsModalProps> = ({ courtId, courtSetId
                                 {formatTime(row.start)}
                                 <small>{formatTime(row.end)}</small>
                               </th>
-                              {row.cells.map((slot: any, index) => {
+                              {row.cells.map((slot, index) => {
                                 const courtName = boardCourts[index]?.name;
                                 if (!slot) return <td key={index}><span className={styles.cellNone} aria-label={`${courtName}: no slot`}>–</span></td>;
                                 const isPast = Date.parse(slot.startTimeUTC) <= now;
@@ -565,7 +566,7 @@ const ManageSlotsModal: React.FC<ManageSlotsModalProps> = ({ courtId, courtSetId
                       </table>
                     </div>
                   )}
-                  <p className={styles.boardHint}>Click an open slot to block it, or a blocked one to reopen it. Booked slots can't be changed.{boardCourts.some((c: any) => c.status !== 'ACTIVE') ? ' Faded columns are paused courts, which players can’t book.' : ''}</p>
+                  <p className={styles.boardHint}>Click an open slot to block it, or a blocked one to reopen it. Booked slots can't be changed.{boardCourts.some((c) => c.status !== 'ACTIVE') ? ' Faded columns are paused courts, which players can’t book.' : ''}</p>
                 </>
               )}
             </div>

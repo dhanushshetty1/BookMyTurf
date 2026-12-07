@@ -89,8 +89,8 @@ export default function OwnerRequests({ initialStatus, waiting }: { initialStatu
             if (done !== undefined) setRejecting(null);
           }}
         >
-          <label className={styles.formField}>Note for the team (optional)
-            <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why it was rejected" />
+          <label className={styles.formField}>What to fix (the applicant sees this)
+            <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="One point per line, e.g. Upload ownership proof" />
           </label>
         </Confirm>
       )}

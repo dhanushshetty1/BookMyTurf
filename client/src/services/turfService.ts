@@ -1,43 +1,44 @@
 import type { CourtSurface } from '../utils/courtSets';
 import api from './api';
+import type { JsonBody, Turf } from '../types/venue';
 
 export const turfService = {
   // Turf Operations
-  getAllTurfs: async () => {
-    const response = await api.get('/turfs');
+  getAllTurfs: async (): Promise<Turf[]> => {
+    const response = await api.get<Turf[]>('/turfs');
     return response.data;
   },
   
-  getTurfById: async (id: string) => {
-    const response = await api.get(`/turfs/${id}`);
+  getTurfById: async (id: string): Promise<Turf> => {
+    const response = await api.get<Turf>(`/turfs/${id}`);
     return response.data;
   },
 
-  getMyTurfs: async () => {
-    const response = await api.get('/turfs/my-turfs');
+  getMyTurfs: async (): Promise<Turf[]> => {
+    const response = await api.get<Turf[]>('/turfs/my-turfs');
     return response.data;
   },
 
-  createTurf: async (turfData: FormData | any) => {
+  createTurf: async (turfData: FormData | JsonBody) => {
     const headers = turfData instanceof FormData ? { 'Content-Type': 'multipart/form-data' } : undefined;
     const response = await api.post('/turfs', turfData, { headers });
     return response.data;
   },
 
-  updateTurf: async (id: string, turfData: FormData | any) => {
+  updateTurf: async (id: string, turfData: FormData | JsonBody) => {
     const headers = turfData instanceof FormData ? { 'Content-Type': 'multipart/form-data' } : undefined;
     const response = await api.put(`/turfs/${id}`, turfData, { headers });
     return response.data;
   },
 
   // Court Operations
-  addCourt: async (turfId: string, courtData: FormData | any) => {
+  addCourt: async (turfId: string, courtData: FormData | JsonBody) => {
     const headers = courtData instanceof FormData ? { 'Content-Type': 'multipart/form-data' } : undefined;
     const response = await api.post(`/turfs/${turfId}/courts`, courtData, { headers });
     return response.data;
   },
 
-  updateCourt: async (courtId: string, courtData: FormData | any) => {
+  updateCourt: async (courtId: string, courtData: FormData | JsonBody) => {
     const headers = courtData instanceof FormData ? { 'Content-Type': 'multipart/form-data' } : undefined;
     const response = await api.put(`/turfs/courts/${courtId}`, courtData, { headers });
     return response.data;
@@ -54,7 +55,7 @@ export const turfService = {
   },
 
   // Slot Operations (Now on courtId)
-  bulkAddSlots: async (courtId: string, payload: any) => {
+  bulkAddSlots: async (courtId: string, payload: JsonBody) => {
     const response = await api.post(`/turfs/courts/${courtId}/slots/bulk`, payload);
     return response.data;
   },

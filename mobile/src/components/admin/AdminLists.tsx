@@ -26,10 +26,10 @@ const BOOKING_FILTERS = [
 ];
 
 /** Every booking; a confirmed one that hasn't finished can be cancelled (refunded when paid online). */
-export function AdminBookings({ initialStatus }: { initialStatus: string }) {
+export function AdminBookings({ initialStatus, initialSearch = '' }: { initialStatus: string; initialSearch?: string }) {
   useTheme();
   const { openVenue, openPerson } = useAdmin();
-  const list = useAdminList<any>(adminService.bookings, { status: initialStatus });
+  const list = useAdminList<any>(adminService.bookings, { status: initialStatus, search: initialSearch });
   const [cancelling, setCancelling] = useState<any>(null);
   const { busy, error, setError, run } = useAction();
   const now = useNow();
@@ -90,10 +90,10 @@ const PAYMENT_FILTERS = [
 ];
 const NEEDS_HELP = ['FAILED', 'RECONCILIATION_REQUIRED'];
 
-export function AdminPayments({ initialStatus, attentionCount }: { initialStatus: string; attentionCount: number }) {
+export function AdminPayments({ initialStatus, attentionCount, initialSearch = '' }: { initialStatus: string; attentionCount: number; initialSearch?: string }) {
   useTheme();
   const { isSuper } = useAdmin();
-  const list = useAdminList<any>(adminService.payments, { status: initialStatus });
+  const list = useAdminList<any>(adminService.payments, { status: initialStatus, search: initialSearch });
   const [settling, setSettling] = useState<any>(null);
   const [note, setNote] = useState('');
   const recheck = useAction();
@@ -237,7 +237,7 @@ export function AdminRequests({ initialStatus, waiting }: { initialStatus: strin
               const done = await run(() => adminService.rejectOwnerApplicant(rejecting.id, note.trim() || undefined), 'Request rejected.', 'Could not reject this request.');
               if (done !== undefined) setRejecting(null);
             }}>
-            <Input label="Note for the team (optional)" value={note} onChangeText={setNote} multiline maxLength={500} containerStyle={{ marginBottom: 0 }} />
+            <Input label="What to fix (the applicant sees this)" value={note} onChangeText={setNote} multiline maxLength={1000} placeholder="One point per line, e.g. Upload ownership proof" containerStyle={{ marginBottom: 0 }} />
           </InlineConfirm>
         </Sheet>
       ) : null}
@@ -269,9 +269,9 @@ const ACTIVITY_FILTERS = [
   { value: 'SETTINGS', label: 'Settings' },
 ];
 
-export function AdminActivity() {
+export function AdminActivity({ initialSearch = '' }: { initialSearch?: string }) {
   useTheme();
-  const list = useAdminList<any>(adminService.activity);
+  const list = useAdminList<any>(adminService.activity, { search: initialSearch });
   const now = useNow();
   return (
     <View>

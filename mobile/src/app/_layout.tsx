@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -20,15 +20,25 @@ import { completeOnboarding, hasCompletedOnboarding, readStoredSession } from '.
 import { Splash } from '../components/launch/Splash';
 import { Onboarding } from '../components/launch/Onboarding';
 import { GameReminders } from '../components/booking/GameReminders';
+import { PushNotifications } from '../components/launch/PushNotifications';
+import { withMonitoring } from '../lib/monitoring';
+import { useQuietUpdates } from '../lib/appUpdates';
+import { ChatLauncher } from '../features/chat/ChatLauncher';
+import { AppHealthGate } from '../components/launch/AppHealthGate';
+import { SignedOutGate, showSignedOut } from '../components/launch/SignedOut';
+import { AccountMomentGate } from '../components/launch/AccountMoments';
+import { GateOpenWatch } from '../components/booking/GateOpen';
+import { PlayerOfferMoments } from '../components/offers/PlayerOfferMoments';
 import { colors, fonts } from '../components/ui/theme';
 import { useTheme } from '../components/ui/useTheme';
 
-// Signed out elsewhere (password changed, or an admin ended the session): clear the login
-// here too. Screens that need an account send the person back to the start on their own.
-setSessionEndedHandler(() => {
+// Signed out elsewhere (password changed, or TurfArena support ended the session): clear the
+// login here too and say why ("Signed out"). Screens that need an account send the person back
+// to the start on their own.
+setSessionEndedHandler((ended) => {
   if (!store.getState().auth.user) return;
   store.dispatch(logout());
-  Alert.alert('You’ve been signed out', 'Your password was changed or your session was ended. Log in again to continue.');
+  showSignedOut(ended);
 });
 
 // Keep the native launch screen up until the splash fonts are ready.
@@ -36,7 +46,8 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 type Phase = 'splash' | 'onboarding' | 'app';
 
-export default function RootLayout() {
+function RootLayout() {
+  useQuietUpdates();
   // Importing useTheme applies the saved theme (or the phone's) before the first frame.
   const { isDark } = useTheme();
   const [fontsLoaded, fontError] = useFonts({
@@ -96,11 +107,23 @@ export default function RootLayout() {
             <Stack.Screen name="owner-register" options={{ title: 'Owner invitation', headerShown: false }} />
             <Stack.Screen name="owner/index" options={{ headerShown: false }} />
             <Stack.Screen name="owner/profile" options={{ headerShown: false }} />
+            <Stack.Screen name="owner/board" options={{ headerShown: false }} />
             <Stack.Screen name="admin" options={{ headerShown: false }} />
             <Stack.Screen name="match/new" options={{ headerShown: false }} />
             <Stack.Screen name="match/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="watch/index" options={{ headerShown: false }} />
+            <Stack.Screen name="watch/[code]" options={{ headerShown: false }} />
+            <Stack.Screen name="chat/index" options={{ headerShown: false }} />
         </Stack>
         <GameReminders />
+        <PushNotifications />
+        {/* Before the launch overlay, so the splash and onboarding cover it. */}
+        {phase === 'app' ? <ChatLauncher /> : null}
+        {phase === 'app' ? <PlayerOfferMoments /> : null}
+        {phase === 'app' ? <GateOpenWatch /> : null}
+        {phase === 'app' ? <SignedOutGate /> : null}
+        {phase === 'app' ? <AccountMomentGate /> : null}
+        {phase === 'app' ? <AppHealthGate /> : null}
         {phase !== 'app' ? (
           <View style={StyleSheet.absoluteFill}>
             {phase === 'splash' ? (
@@ -114,3 +137,5 @@ export default function RootLayout() {
     </Provider>
   );
 }
+
+export default withMonitoring(RootLayout);

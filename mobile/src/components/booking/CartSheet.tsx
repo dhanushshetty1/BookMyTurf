@@ -17,16 +17,19 @@ export interface CartLine {
   onRemove: () => void;
 }
 
-/** What the player picked, each with a remove button, and Book. Opened from the booking bar. */
+/** What the player picked, each with a remove button, offers and the price, and Book. Opened from the booking bar. */
 export const CartSheet: React.FC<{
   visible: boolean;
   lines: CartLine[];
+  /** What the player pays (after any offer). */
   total: number;
   bookTitle: string;
   busy?: boolean;
   onBook: () => void;
   onClose: () => void;
-}> = ({ visible, lines, total, bookTitle, busy, onBook, onClose }) => {
+  /** Shown under the times: offers, coupon code and the price breakdown. */
+  children?: React.ReactNode;
+}> = ({ visible, lines, total, bookTitle, busy, onBook, onClose, children }) => {
   useTheme();
   return (
     <Sheet
@@ -47,6 +50,7 @@ export const CartSheet: React.FC<{
           <IconButton icon={Trash2} label={line.removeLabel} color={colors.danger} bg={colors.dangerBg} size={34} onPress={line.onRemove} />
         </View>
       ))}
+      {children}
     </Sheet>
   );
 };

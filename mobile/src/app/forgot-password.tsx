@@ -9,6 +9,7 @@ import { authService } from '../services';
 import { apiErrorMessage } from '../services/api';
 import { loginSuccess, useAppDispatch } from '../store';
 import { navigateAfterLogin } from '../lib/postLogin';
+import { showAccountMoment } from '../components/launch/AccountMoments';
 
 /** Forgot password: email → 6-digit code → new password, then signed in. Same steps as the website. */
 export default function ForgotPasswordScreen() {
@@ -63,6 +64,7 @@ export default function ForgotPasswordScreen() {
       dispatch(loginSuccess(session));
       // Close this screen and the login screen under it.
       navigateAfterLogin(router, session.role, { returnBack: returnBack === '1', depth: 2 });
+      showAccountMoment({ kind: 'password', via: 'reset', at: new Date().toISOString() });
     } catch (err) {
       setError(apiErrorMessage(err, 'Could not reset your password. Please try again.'));
       setBusy(false);

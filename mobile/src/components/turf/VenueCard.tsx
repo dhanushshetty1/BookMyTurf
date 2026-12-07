@@ -11,6 +11,7 @@ import { venueCover } from '../../utils/imageUrl';
 import { rupees } from '../../utils/format';
 import type { Venue } from '../../utils/venueList';
 import { CourtRow } from './CourtRow';
+import { OfferTag } from '../offers/OfferTag';
 
 const MAX_ROWS = 3;
 
@@ -57,6 +58,8 @@ export const VenueCard: React.FC<{ venue: Venue; onOpenVenue: () => void; onOpen
         </View>
       </Pressable>
 
+      {turf.offers?.length ? <View style={styles.offer}><OfferTag offers={turf.offers} /></View> : null}
+
       <View>
         {shown.map((row, i) => <CourtRow key={row.id} row={row} first={i === 0} showOpen={rows.length > 1} onPress={() => onOpenCourt(row.court.id)} onPressIn={() => prefetchTurf(turf)} />)}
         {more > 0 ? (
@@ -91,6 +94,7 @@ export const VenueCardSkeleton: React.FC = () => {
 };
 
 const styles = createStyles(() => ({
+  offer: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.xs },
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', marginBottom: space.md },
   banner: { height: 132, backgroundColor: colors.surfaceHigh, justifyContent: 'space-between' },
   bannerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: space.sm + 2 },

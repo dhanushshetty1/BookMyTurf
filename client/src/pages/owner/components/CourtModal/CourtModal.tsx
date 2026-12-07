@@ -5,10 +5,11 @@ import styles from '../../OwnerTurfs/OwnerTurfs.module.css'; // Reuse dashboard 
 import { resolveImageUrl } from '../../../../utils/imageUrl';
 import { apiErrorMessage } from '../../../../utils/apiError';
 import { isCourtSetSport } from '../../../../utils/courtSets';
+import type { Court } from '../../../../types/venue';
 
 interface CourtModalProps {
   turfId: string;
-  court?: any;
+  court?: Court | null;
   onClose: () => void;
   onRefresh: () => void;
   /** Offered for a new tennis / pickleball / badminton court: add many courts at once as a court set instead. */
@@ -20,7 +21,7 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
 
   const [formData, setFormData] = useState(() => ({
     name: court?.name || '',
-    type: court?.type || 'FOOTBALL',
+    type: (court?.type || 'FOOTBALL') as string,
     pricePerHour: court?.pricePerHour?.toString() || '',
     weekendPricePerHour: court?.weekendPricePerHour?.toString() || '',
     allowHalfCourtBooking: Boolean(court?.allowHalfCourtBooking),
@@ -84,7 +85,7 @@ const CourtModal: React.FC<CourtModalProps> = ({ turfId, court, onClose, onRefre
 
       onRefresh();
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       setError(apiErrorMessage(err, 'Failed to save court details.'));
     } finally {
       setIsLoading(false);

@@ -7,11 +7,15 @@ import { logout } from './features/auth/authSlice'
 import App from './App.tsx'
 import './styles/global.css'
 
-// Signed out elsewhere (password changed, or an admin ended the session): clear the login here too.
-setSessionEndedHandler(() => {
+// Signed out elsewhere (password changed, or TurfArena support ended the session): clear the
+// login here too; the login page says why ("Signed out").
+setSessionEndedHandler((ended) => {
   if (!store.getState().auth.isAuthenticated) return
   store.dispatch(logout())
-  window.location.assign('/login?session=ended')
+  const params = new URLSearchParams({ session: 'ended' })
+  if (ended.reason) params.set('reason', ended.reason)
+  if (ended.endedAt) params.set('at', ended.endedAt)
+  window.location.assign(`/login?${params}`)
 })
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

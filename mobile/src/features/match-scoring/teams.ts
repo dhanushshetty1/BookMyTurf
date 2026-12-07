@@ -1,7 +1,7 @@
 // Maps the engine's fixed sides and player ids to the names typed at setup.
 import {
   applySuperOverToParent, fmtOvers, fmtResultLine, innings1BattingTeam, otherTeam, TEAMS,
-  type Match, type NameFn, type TeamName,
+  type Match, type NameFn, type ScoreView, type TeamName,
 } from './engine/index.ts';
 import type { MatchStatus, MatchSummary, ScoredMatch } from './types';
 
@@ -32,6 +32,12 @@ export const activeMatch = (record: ScoredMatch): Match =>
 export const scoringTarget = (record: ScoredMatch): Match => record.superOver ?? record.match;
 
 export const isFinished = (match: Match) => match.phase === 'done' || match.phase === 'review';
+
+/** "1st innings", "2nd innings · Final", "Super over". */
+export const inningsLabel = (match: Match, view: Pick<ScoreView, 'inningsNumber'>) => {
+  const innings = match.superOverMode ? 'Super over' : view.inningsNumber === 1 ? '1st innings' : '2nd innings';
+  return isFinished(match) ? `${innings} · Final` : innings;
+};
 
 export const matchStatus = (record: ScoredMatch): MatchStatus => (isFinished(activeMatch(record)) ? 'done' : 'live');
 

@@ -16,6 +16,9 @@ import { enqueueRefundForPayment } from '../payment/payment.repo.js';
 import { enqueueBookingEmail } from '../../core/services/booking-email.helpers.js';
 import { httpError } from '../../core/utils/http-error.js';
 import { compareCourtNames } from '../turf/court-set.utils.js';
+import { applyOfferInTransaction } from '../offer/offer.engine.js';
+import { splitDiscount } from '../offer/offer.rules.js';
+import { getRefundSteps, refundPercentFor } from '../payment/refund-policy.js';
 // Entry pass shown at the venue: 6 digits (100000–999999), easy to read out.
 // crypto.randomInt keeps it unpredictable; uniqueness is checked below.
 const generateBookingCode = () => String(randomInt(100_000, 1_000_000));
@@ -55,7 +58,7 @@ const assertBookingUserActive = async (tx, userId) => {
 const IST_OFFSET_MINUTES = 330;
 const getIstDayOfWeek = (date) => new Date(date.getTime() + IST_OFFSET_MINUTES * 60_000).getUTCDay();
 
-const assertAndApplySlotCapacity = async (tx, capacity, bookingType, now = new Date()) => {
+export const assertAndApplySlotCapacity = async (tx, capacity, bookingType, now = new Date()) => {
   if (bookingType === 'HALF' && !capacity.court.allowHalfCourtBooking) {
     throw httpError(400, 'Half-court booking is not available for this court');
   }
@@ -73,7 +76,7 @@ const assertAndApplySlotCapacity = async (tx, capacity, bookingType, now = new D
   return { courtUnits: requestedUnits, bookingType };
 };
 
-const calculateBookingAmount = (court, slot, bookingType) => {
+export const calculateBookingAmount = (court, slot, bookingType) => {
   const startTime = new Date(slot.startTimeUTC);
   const endTime = new Date(slot.endTimeUTC);
   const durationMinutes = (endTime.getTime() - startTime.getTime()) / 60_000;
@@ -176,6 +179,36 @@ export const createPendingBookingTransaction = async (userId, turfId, courtId, s
   });
 };
 
+/** A checkout item as the offer rules see it. */
+const cartItemOf = (item) => ({ amount: item.totalAmount, sport: item.slot.court.type, startsAt: item.slot.startTimeUTC, endsAt: item.slot.endTimeUTC });
+
+/**
+ * Prices a checkout without holding anything (for the price shown before paying). "Any court"
+ * items are priced from one of the set's courts (every court in a set has the same price).
+ */
+export const priceCart = async (turfId, items, now = new Date()) => {
+  const slotIds = items.filter((item) => item.slotId).map((item) => item.slotId);
+  const setItems = items.filter((item) => item.courtSetId);
+  const [slots, setSlots] = await Promise.all([
+    slotIds.length ? prisma.slot.findMany({ where: { id: { in: slotIds } }, include: { court: true } }) : [],
+    setItems.length ? prisma.slot.findMany({
+      where: { OR: setItems.map((item) => ({ startTimeUTC: new Date(item.startTimeUTC), court: { courtSetId: item.courtSetId, turfId } })) },
+      include: { court: true },
+    }) : [],
+  ]);
+  const slotById = new Map(slots.map((slot) => [slot.id, slot]));
+  const cartItems = items.map((item) => {
+    const slot = item.slotId
+      ? slotById.get(item.slotId)
+      : setSlots.find((candidate) => candidate.court.courtSetId === item.courtSetId && candidate.startTimeUTC.getTime() === new Date(item.startTimeUTC).getTime());
+    if (!slot || slot.court.turfId !== turfId) throw httpError(400, 'One or more selected time slots are not at this venue');
+    if (slot.startTimeUTC <= now) throw httpError(409, 'Cannot book slots that have already started');
+    const bookingType = item.courtSetId ? 'FULL' : item.bookingType || 'FULL';
+    return cartItemOf({ totalAmount: calculateBookingAmount(slot.court, slot, bookingType), slot });
+  });
+  return { turfId, subtotal: Number(cartItems.reduce((sum, item) => sum + item.amount, 0).toFixed(2)), items: cartItems };
+};
+
 /** No two items may name the same slot. */
 const assertDistinctSlots = (items) => {
   const slotIds = items.map(({ slotId }) => slotId).filter(Boolean);
@@ -246,7 +279,11 @@ const resolveCourtSetItems = async (tx, turfId, items, now) => {
   return items.map((item) => resolved.get(item) || item);
 };
 
-export const createPendingBookingGroupTransaction = async (userId, turfId, requestedItems) => {
+/**
+ * Creates the held (unpaid) booking for a checkout, with the best offer applied (a typed `code`
+ * is used when it works; when it does not, the checkout stops with the reason).
+ */
+export const createPendingBookingGroupTransaction = async (userId, turfId, requestedItems, code = null) => {
   if (!Array.isArray(requestedItems) || requestedItems.length === 0) throw httpError(400, 'Select at least one time slot');
   assertDistinctSlots(requestedItems);
 
@@ -313,20 +350,34 @@ export const createPendingBookingGroupTransaction = async (userId, turfId, reque
       activeUnitsByWindow.set(capacityWindowId, nextUnits);
     }
 
-    const totalAmount = Number(preparedItems.reduce((sum, item) => sum + item.totalAmount, 0).toFixed(2));
+    const subtotal = Number(preparedItems.reduce((sum, item) => sum + item.totalAmount, 0).toFixed(2));
+    const applied = await applyOfferInTransaction(tx, {
+      userId, code, now, cart: { turfId, subtotal, items: preparedItems.map(cartItemOf) },
+    });
+    const itemDiscounts = applied ? splitDiscount(applied.discount, applied.eligibleShares) : preparedItems.map(() => 0);
+    const discountAmount = applied ? applied.discount : 0;
+    const fundedBy = applied ? applied.offer.fundedBy : null;
+    const totalAmount = Number((subtotal - discountAmount).toFixed(2));
     const expiresAt = new Date(now.getTime() + getHoldDurationMs());
     const group = await tx.bookingGroup.create({
-      data: { userId, turfId, totalAmount, expiresAt }
+      data: {
+        userId, turfId, totalAmount, expiresAt,
+        ...(applied ? {
+          offerId: applied.offer.id, offerTitle: applied.offer.title, offerCode: applied.offer.code, discountAmount, discountFundedBy: fundedBy,
+        } : {}),
+      }
     });
     const bookings = [];
     // One entry pass for the whole booking: every slot in the group shares the code.
     const bookingCode = await generateUniqueBookingCode(tx);
 
-    for (const item of preparedItems) {
+    for (const [index, item] of preparedItems.entries()) {
+      const itemDiscount = itemDiscounts[index];
       bookings.push(await tx.booking.create({
         data: {
           bookingCode,
-          totalAmount: item.totalAmount,
+          totalAmount: Number((item.totalAmount - itemDiscount).toFixed(2)),
+          ...(itemDiscount ? { discountAmount: itemDiscount, discountFundedBy: fundedBy } : {}),
           bookingType: item.bookingType,
           courtUnits: item.courtUnits,
           bookingStatus: 'PENDING',
@@ -354,7 +405,11 @@ export const createPendingBookingGroupTransaction = async (userId, turfId, reque
   });
 };
 
-export const cancelBookingGroup = async (bookingGroupId, failureReason = null, onlyPending = false, ownerId = null) => {
+/**
+ * Cancels a whole multi-slot booking. A paid online booking is refunded `refundPercent` of what was
+ * paid (players cancelling late get less, by the admin's refund steps; owners and admins refund in full).
+ */
+export const cancelBookingGroup = async (bookingGroupId, failureReason = null, onlyPending = false, ownerId = null, refundPercent = 100, cancelledBy = onlyPending ? 'SYSTEM' : null) => {
   return await withCapacityTransaction(async (tx) => {
     const { group, capacities } = await lockCapacityForBookingGroup(tx, bookingGroupId);
     await assertTurfOwnership(tx, group.turfId, ownerId);
@@ -370,7 +425,7 @@ export const cancelBookingGroup = async (bookingGroupId, failureReason = null, o
     });
     const paid = group.paymentStatus === 'SUCCESS' || payment?.status === 'SUCCESS';
     if (paid && payment?.provider === 'RAZORPAY' && payment.razorpayPaymentId) {
-      await enqueueRefundForPayment(tx, payment, failureReason || 'Booking group was cancelled');
+      await enqueueRefundForPayment(tx, payment, failureReason || 'Booking group was cancelled', refundPercent);
     }
 
     const nextPaymentStatus = paid ? 'SUCCESS' : 'FAILED';
@@ -380,7 +435,7 @@ export const cancelBookingGroup = async (bookingGroupId, failureReason = null, o
     });
     await tx.booking.updateMany({
       where: { bookingGroupId },
-      data: { bookingStatus: 'CANCELLED', paymentStatus: nextPaymentStatus }
+      data: { bookingStatus: 'CANCELLED', paymentStatus: nextPaymentStatus, cancelledBy, cancelReason: failureReason }
     });
     await enqueueBookingEmail(tx, {
       eventKey: `booking-group-cancelled:${bookingGroupId}`,
@@ -389,6 +444,7 @@ export const cancelBookingGroup = async (bookingGroupId, failureReason = null, o
       user: notificationContext.user,
       amount: notificationContext.totalAmount,
       reason: failureReason,
+      cancelledBy,
     });
     if (payment && !paid) {
       await tx.payment.update({
@@ -422,7 +478,9 @@ export const cancelPendingBooking = async (bookingId, failureReason = null) => {
       where: { id: bookingId },
       data: {
         bookingStatus: 'CANCELLED',
-        paymentStatus: 'FAILED'
+        paymentStatus: 'FAILED',
+        cancelledBy: 'SYSTEM',
+        cancelReason: failureReason
       }
     });
 
@@ -447,10 +505,25 @@ export const cancelPendingBooking = async (bookingId, failureReason = null) => {
   });
 };
 
+/** What was paid and what came back (the refund's amount and progress). */
+// For the refund tracker: when it started, when it was sent to the bank (Razorpay), the reference
+// the bank knows it by, and when the payment provider finished it.
+const PAYMENT_REFUND_SELECT = {
+  amount: true, status: true,
+  refund: { select: { amountPaise: true, status: true, createdAt: true, providerCreatedAt: true, providerRefundId: true, processedAt: true } },
+};
+
 /** What the apps show for a player's own booking (not the venue's or court's full records). */
-const MY_BOOKING_SELECT = {
+export const MY_BOOKING_SELECT = {
   id: true, bookingCode: true, turfId: true, courtId: true, slotId: true, bookingGroupId: true,
   bookingStatus: true, paymentStatus: true, bookingType: true, totalAmount: true, createdAt: true, expiresAt: true,
+  // What the offer took off this slot, and which offer (for "You saved Rs 120").
+  discountAmount: true,
+  // Gate check-in, who cancelled and why, and moves (for "You're in", "Called off" and "Moved").
+  checkedInAt: true, cancelledBy: true, cancelReason: true, rescheduleCount: true, movedFromStartUTC: true, movedFromCourtName: true,
+  // The refund of a cancelled paid booking: the payment is on the booking or on its group.
+  payment: { select: PAYMENT_REFUND_SELECT },
+  bookingGroup: { select: { offerTitle: true, payment: { select: PAYMENT_REFUND_SELECT } } },
   turf: { select: { id: true, name: true, location: true, googleMapsUrl: true } },
   court: { select: { id: true, name: true, type: true } },
   slot: { select: { startTimeUTC: true, endTimeUTC: true } },
@@ -598,14 +671,16 @@ export const playerCancelCutoffMinutes = () => getPlatformSetting('playerCancelC
  * Owner / admin status change. Cancelling refunds a paid online booking, so a game that
  * has already been played cannot be cancelled here.
  */
-export const updateBookingStatus = async (bookingId, status, ownerId = null, reason = 'Booking cancelled by turf management') => {
+export const updateBookingStatus = async (bookingId, status, ownerId = null, reason = null, refundPercent = 100, cancelledBy = ownerId ? 'VENUE' : 'ADMIN') => {
+  // What the player sees ("Called off by the venue · Rain"), the refund note and the email's details line.
+  reason = reason || (cancelledBy === 'VENUE' ? 'Cancelled by the venue' : 'Cancelled by TurfArena');
   const times = await bookingTimes(bookingId);
   if (!times) throw httpError(404, 'Booking not found');
   if (status === 'CANCELLED' && times.endsAt <= new Date()) {
     throw httpError(409, 'This game has already been played and cannot be cancelled');
   }
   if (times.bookingGroupId && status === 'CANCELLED') {
-    return await cancelBookingGroup(times.bookingGroupId, reason, false, ownerId);
+    return await cancelBookingGroup(times.bookingGroupId, reason, false, ownerId, refundPercent, cancelledBy);
   }
 
   return await withCapacityTransaction(async (tx) => {
@@ -625,13 +700,13 @@ export const updateBookingStatus = async (bookingId, status, ownerId = null, rea
 
     const updatedBooking = await tx.booking.update({
       where: { id: bookingId },
-      data: { bookingStatus: status }
+      data: { bookingStatus: status, ...(status === 'CANCELLED' ? { cancelledBy, cancelReason: reason } : {}) }
     });
 
     if (status === 'CANCELLED') {
       if (booking.paymentStatus === 'SUCCESS' && !booking.isOffline) {
         const paymentRows = await tx.$queryRaw`SELECT * FROM "Payment" WHERE "bookingId" = ${bookingId} FOR UPDATE`;
-        if (paymentRows[0]) await enqueueRefundForPayment(tx, paymentRows[0], reason);
+        if (paymentRows[0]) await enqueueRefundForPayment(tx, paymentRows[0], reason, refundPercent);
       }
       await enqueueBookingEmail(tx, {
         eventKey: `booking-cancelled:${bookingId}`,
@@ -639,6 +714,7 @@ export const updateBookingStatus = async (bookingId, status, ownerId = null, rea
         bookings: [booking],
         user: booking.user,
         reason,
+        cancelledBy,
       });
       await recalculateCapacitySlotStatuses(tx, capacityWindow.id);
     }
@@ -647,25 +723,58 @@ export const updateBookingStatus = async (bookingId, status, ownerId = null, rea
   });
 };
 
+/** Why a player can no longer cancel a confirmed booking that starts at `startsAt`, or null. */
+const playerCancelProblem = (startsAt, now) => {
+  const cutoffMinutes = playerCancelCutoffMinutes();
+  if (now.getTime() <= startsAt.getTime() - cutoffMinutes * 60_000) return null;
+  return cutoffMinutes
+    ? `Bookings can only be cancelled up to ${cutoffMinutes} minutes before the game starts`
+    : 'This game has already started and cannot be cancelled';
+};
+
+/** What the player paid online for a booking (the whole checkout when it has several slots). */
+const paidOnline = async (bookingId, bookingGroupId) => {
+  const payment = await prisma.payment.findFirst({
+    where: bookingGroupId ? { bookingGroupId } : { bookingId },
+    select: { amount: true, status: true, provider: true },
+  });
+  return payment?.status === 'SUCCESS' && payment.provider === 'RAZORPAY' ? payment.amount : 0;
+};
+
 /**
- * A player cancels their own booking (the whole booking when it has several slots).
- * Paid online bookings are refunded in full. Allowed until PLAYER_CANCEL_CUTOFF_MINUTES
- * before the first slot; an unpaid booking still at checkout is simply released.
+ * What cancelling now would mean for the player: whether they can, and how much comes back
+ * (by the admin's refund steps). Shown before they confirm.
  */
-export const cancelBookingByPlayer = async (bookingId, userId) => {
+export const playerCancelPreview = async (bookingId, userId, now = new Date()) => {
+  const times = await bookingTimes(bookingId);
+  if (!times || times.userId !== userId) throw httpError(404, 'Booking not found');
+  if (times.bookingStatus === 'CANCELLED') return { canCancel: false, reason: 'This booking is already cancelled' };
+  if (times.bookingStatus === 'PENDING') return { canCancel: true, paid: 0, refundPercent: 0, refundAmount: 0 };
+  const problem = playerCancelProblem(times.startsAt, now);
+  if (problem) return { canCancel: false, reason: problem };
+  const paid = await paidOnline(bookingId, times.bookingGroupId);
+  const refundPercent = refundPercentFor(await getRefundSteps(), (times.startsAt.getTime() - now.getTime()) / 3_600_000);
+  return { canCancel: true, paid, refundPercent, refundAmount: Math.round(paid * refundPercent) / 100 };
+};
+
+/**
+ * A player cancels their own booking (the whole booking when it has several slots). Allowed until
+ * the cancel cutoff before the first slot; a paid online booking is refunded by the admin's refund
+ * steps (in full when there are none). An unpaid booking still at checkout is simply released.
+ */
+export const cancelBookingByPlayer = async (bookingId, userId, now = new Date()) => {
   const times = await bookingTimes(bookingId);
   // Someone else's booking reads as missing, so ids cannot be probed.
   if (!times || times.userId !== userId) throw httpError(404, 'Booking not found');
   if (times.bookingStatus === 'CANCELLED') throw httpError(409, 'This booking is already cancelled');
   if (times.bookingStatus === 'PENDING') return await cancelPendingBooking(bookingId, 'Checkout cancelled by player');
 
-  const cutoffMinutes = playerCancelCutoffMinutes();
-  if (Date.now() > times.startsAt.getTime() - cutoffMinutes * 60_000) {
-    throw httpError(409, cutoffMinutes
-      ? `Bookings can only be cancelled up to ${cutoffMinutes} minutes before the game starts`
-      : 'This game has already started and cannot be cancelled');
-  }
-  return await updateBookingStatus(bookingId, 'CANCELLED', null, 'Booking cancelled by player');
+  const problem = playerCancelProblem(times.startsAt, now);
+  if (problem) throw httpError(409, problem);
+  const refundPercent = refundPercentFor(await getRefundSteps(), (times.startsAt.getTime() - now.getTime()) / 3_600_000);
+  const reason = refundPercent >= 100 ? 'Booking cancelled by player'
+    : refundPercent > 0 ? `Booking cancelled by player (${refundPercent}% refund)` : 'Booking cancelled by player (no refund this close to the game)';
+  return await updateBookingStatus(bookingId, 'CANCELLED', null, reason, refundPercent, 'PLAYER');
 };
 
 export const createOfflineBookingTransaction = async (turfId, courtId, slotId, guestName, guestPhone, bookingType = 'FULL', ownerId = null, guestEmail = null) => {

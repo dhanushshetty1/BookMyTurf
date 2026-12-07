@@ -15,6 +15,16 @@ export const endOfIstDay = (now) => {
   return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + 1) - IST_OFFSET_MS);
 };
 
+/** A day in India ("2026-12-12") as the UTC instants it starts and ends at. */
+export const istDayRange = (dateKey) => {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const start = new Date(Date.UTC(year, month - 1, day) - IST_OFFSET_MS);
+  return { start, end: new Date(start.getTime() + DAY_MS) };
+};
+
+/** The India date ("2026-12-12") of an instant. */
+export const istDateKey = (instant) => new Date(new Date(instant).getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+
 /** The end of the players' booking window (midnight IST after its last day). */
 export const bookingWindowEnd = (now) => new Date(endOfIstDay(now).getTime() + (bookingWindowDays() - 1) * DAY_MS);
 

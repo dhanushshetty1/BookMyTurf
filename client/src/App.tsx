@@ -2,6 +2,10 @@ import { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import Navbar from './components/layout/Navbar/Navbar';
+import ChatLauncher from './features/chat/ChatLauncher';
+import ServerDownScreen from './features/health/ServerDownScreen';
+import PlayerOfferMoments from './components/offers/PlayerOfferMoments';
+import AccountMomentGate from './components/account/AccountMoments';
 const Home = lazy(() => import('./pages/Home/Home'));
 const Login = lazy(() => import('./pages/Login/Login'));
 const ForgotPassword = lazy(() => import('./pages/Login/ForgotPassword'));
@@ -15,6 +19,8 @@ const OwnerTurfs = lazy(() => import('./pages/owner/OwnerTurfs/OwnerTurfs'));
 const Admin = lazy(() => import('./pages/Admin/Admin'));
 const OwnerApplication = lazy(() => import('./pages/OwnerOnboarding/OwnerApplication'));
 const OwnerRegistration = lazy(() => import('./pages/OwnerOnboarding/OwnerRegistration'));
+const LiveHome = lazy(() => import('./pages/Live/LiveHome'));
+const LiveMatch = lazy(() => import('./pages/Live/LiveMatch'));
 
 import { ThemeProvider } from './context/ThemeContext';
 import LoadingScreen from './components/common/LoadingScreen';
@@ -76,8 +82,14 @@ function App() {
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/owner" element={<OwnerTurfs />} />
                 <Route path="/admin" element={<Admin />} />
+                <Route path="/live" element={<LiveHome />} />
+                <Route path="/live/:code" element={<LiveMatch />} />
               </Routes>
             </Suspense>
+            <ChatLauncher />
+            <PlayerOfferMoments />
+            <AccountMomentGate />
+            <ServerDownScreen />
           </Router>
         )}
       </AnimatePresence>

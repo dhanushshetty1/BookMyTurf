@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import prisma from '../../core/config/db.js';
 import { normalizePhone } from '../../core/utils/phone.js';
+import { logger } from '../../core/config/logger.js';
 
 // Phone sign-in for players: a 6-digit code by SMS, then either the player's account or,
 // for a new number, name and email to create one.
@@ -30,7 +31,7 @@ const otpSecret = () => {
 const hashCode = (phone, code) => createHmac('sha256', otpSecret()).update(`phone:${phone}:${code}`).digest('hex');
 
 const deliverCode = async (phone, code) => {
-  console.warn(`[dev] Sign-in code for ******${phone.slice(-4)}: ${code}`);
+  logger.warn(`[dev] Sign-in code for ******${phone.slice(-4)}: ${code}`);
 };
 
 /** Sends a sign-in code to a 10-digit phone number. */

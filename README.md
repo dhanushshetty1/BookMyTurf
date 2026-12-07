@@ -1270,6 +1270,8 @@ Offline booking is useful for:
 | PATCH | `/api/auth/profile` | Yes | Update your own name and phone |
 | POST | `/api/auth/change-password` | Yes | Change password (needs the current one; rate limited) |
 | DELETE | `/api/auth/account` | Player | Delete your own account (needs the password; anonymised like an admin deletion; owners go through support) |
+| POST | `/api/auth/push-token` | Yes | Save this phone's Expo push token for the account (`{ token, platform }`) |
+| POST | `/api/auth/push-token/remove` | No | Sign-out: stop pushes to this phone (`{ token }`) |
 
 ### Turfs, Courts, Slots
 
@@ -1306,6 +1308,15 @@ Offline booking is useful for:
 | GET | `/api/bookings/owner` | Owner/Admin | Owner booking list |
 | PATCH | `/api/bookings/:id/status` | Owner/Admin | Update booking status (a game that has already been played cannot be cancelled) |
 | POST | `/api/bookings/offline` | Owner/Admin | Create offline booking |
+| POST | `/api/bookings/owner/check-in` | Owner/Admin | Check in an entry pass (`early: true` lets a player in before check-in opens, same day only). A refusal carries `code` (CANCELLED, NOT_PAID, FINISHED, TOO_EARLY, OTHER_VENUE, NOT_FOUND) and `details` for the gate screens |
+| POST | `/api/bookings/owner/check-in/undo` | Owner/Admin | Take back a check-in (the wrong pass was scanned) |
+
+### Offers and owner applications
+
+| Method | Endpoint | Auth | Purpose |
+|---|---|---|---|
+| GET | `/api/offers/rewards` | User | The player's loyalty rewards: progress and whether one is unlocked ("Unlocked" screen) |
+| GET | `/api/owner-onboarding/applications/:id` | No (the id is the key) | Where an owner application stands, for the device that sent it ("In review", "You're in", "Not this time") |
 
 ### Payments
 
@@ -1321,6 +1332,8 @@ Offline booking is useful for:
 |---|---|---|---|
 | GET | `/api/system/time` | No | Server time utility |
 | GET | `/health` | No | API health check |
+
+A 401 with `code: SESSION_ENDED` also carries `reason` (PASSWORD_CHANGED, PASSWORD_RESET_BY_ADMIN or SIGNED_OUT_BY_ADMIN) and `endedAt`, for the "Signed out" screen (design `mobile/design/gate-and-account-moments`).
 
 ## 14. Local Setup
 
@@ -1428,8 +1441,10 @@ Backend variables:
 | `EMAIL_OTP_SECRET` | Backend-only secret (at least 32 bytes in production) used to hash signup verification codes |
 | `RESEND_API_KEY` | Backend-only Resend API key for verification and transactional email |
 | `RESEND_FROM_EMAIL` | Sender address verified in Resend, optionally formatted as `TurfArena <bookings@your-domain>` |
-| `BOOKING_WORKER_INTERVAL_MS` | Polling interval for expiry, refund, and email outbox workers |
-| `CLIENT_URL` | Allowed frontend origin for CORS |
+| `BOOKING_WORKER_INTERVAL_MS` | Polling interval for expiry, refund, email and push outbox workers |
+| `EXPO_ACCESS_TOKEN` | Optional. Only once "Enhanced security for push notifications" is on for the Expo project |
+| `CLIENT_URL` | Website origin(s) allowed by CORS, comma-separated (apex and www); the first is used in email links |
+| `LOG_FORMAT` | `json` for one JSON line per log entry (always on in production) |
 | `PORT` | Backend port |
 | `RAZORPAY_KEY_ID` | Razorpay key ID |
 | `RAZORPAY_KEY_SECRET` | Razorpay key secret |
@@ -1676,6 +1691,8 @@ Users
 
 Development can store uploaded images on backend disk. Production startup requires S3 storage; the backend validates JPEG, PNG, and WebP file signatures and uploads them to the configured bucket. Set `S3_PUBLIC_BASE_URL` to the HTTPS CloudFront URL serving that bucket.
 
+Container: `server/Dockerfile` builds the API image (`docker build -t turfarena-api server`). On start it runs `prisma migrate deploy`, then the API with its background workers; it stops gracefully on SIGTERM. All settings come from environment variables. Logs are JSON lines with a request id (`X-Request-Id`). CI (`.github/workflows/ci.yml`) runs the server, website and app checks on every push.
+
 Production checklist:
 
 - Build frontend with `npm run build`.
@@ -1724,3 +1741,66 @@ TEST_DATABASE_URL="postgresql://.../bookmyturf_test?schema=public" npm test
 When `TEST_DATABASE_URL` is unset, the integration suite is reported as skipped instead of aborting `npm test`. The tests cover concurrent shared-court bookings, full and half capacity, missing and mismatched linked slots, multi-slot booking groups (including all-or-nothing conflicts and one-payment confirmation), payment and expiry races, booking rollback, duplicate payment callbacks, and refund retries/reconciliation.
 
 # TurfArena
+
+## 27. Chat Assistant
+
+A role-aware assistant in the website and the app. It shows **one screen at a time**, like a small app: a header with Back, the screen's title and Close; the screen (text, buttons, choices); and an ask bar at the bottom. It opens on a grid of tiles for the signed-in role. Every screen is built by the server from live data (free, instant, always the same).
+
+**Typing.** Text typed in the ask bar goes to the server first, which matches it to a menu screen without AI (`menu/menu.match.js`: sports, days such as "tomorrow", "kal" or "12 dec", times such as "evening" or "7 pm", booking codes, match codes, and common requests per role). "Football tomorrow evening" opens the free slots straight away; "cancel my booking" opens the bookings to cancel. Only text that matches nothing goes to the AI (Claude, from Anthropic, or Gemini while testing), and its answer shows as a screen. If the AI is off, used up or fails, the main menu shows instead ("Try one of these").
+
+**The menu** (`server/src/modules/chat/menu/`, `POST /api/chat/menu` with `{ step, params }` for a tap or `{ text }` for typed text): no AI call, nothing saved, no daily limit (a per-minute limit only), and it works without an API key. A typed match answers with `matched: true`; no match answers with the main menu and `unmatched: true`, and the apps then ask the AI.
+
+- Players: book a game (sport, then venue, then free slots with booking buttons; the day and time of day are chips on the slots screen; the sport is skipped when every venue has the same one, and the venue when there is only one), my bookings (details, refund if cancelled now), cancel or refund (where is my refund, refund rules), offers (mine and a venue's), venue info, live cricket (my matches, watch with a code), help topics.
+- Owners: today (games and earnings), bookings (by day, cancelled, find by name or code), my venues (courts, prices, how far slots are open), offers (and what may be created), how-tos.
+- Admins: needs attention, stuck refunds, find a booking, person, venue or payment, today's numbers, the activity log (super admin only), settings and rules, how-tos.
+
+Each step (`menu.player.js`, `menu.owner.js`, `menu.admin.js`) answers with a screen: a title, text, buttons (cards) and choices. A choice is a row (next step), a chip (a filter on the same screen, such as the day; tapping one swaps the screen, so Back skips it) or a tile (main menu, with an icon name both apps map to their own icon). The server checks every step against the account's role and gets its data through the same tools the AI uses, so the menu and the AI always agree. Help topics for people are in `menu/menu.help.js`; every number in them is filled in live.
+
+**What it can and cannot do.** It only reads, through lookups ("tools") that wrap the same services the apps use, as the signed-in account. It never books, pays, cancels, refunds or changes settings: for those it adds a button that opens the right screen already filled in. The server picks the tools from the account's role, so a player can never reach owner or admin data, whatever they type.
+
+**Where the code is.**
+
+| Part | Path |
+| --- | --- |
+| Server module (routes, reply loop, store) | `server/src/modules/chat/` |
+| The only file that calls Claude | `server/src/modules/chat/provider/claude.provider.js` |
+| Tools (one file per role) | `server/src/modules/chat/tools/` |
+| Instructions | `server/src/modules/chat/prompts/*.md` |
+| Help articles for the AI (how features work) | `server/src/modules/chat/knowledge/*.md` |
+| Menu steps, typed-text matching and help topics for people | `server/src/modules/chat/menu/` |
+| Website panel | `client/src/features/chat/` |
+| App screen | `mobile/src/features/chat/`, `mobile/src/app/chat/` |
+| Tests | `server/tests/chat.test.js`, `server/tests/chat-database.test.js`, `server/tests/chat-menu.test.js`, `server/tests/chat-match.test.js` (typed text → screen) |
+| Questions with expected behaviour | `server/tests/chat-evals/cases.json` |
+
+**API** (`/api/chat`, signed-in only): `GET /status` (`menu` is always true; `enabled` says whether typing works), `POST /menu`, `GET /conversations`, `GET /conversations/:id`, `DELETE /conversations/:id` (kept for support; the apps no longer show a chat list), `POST /messages` (`{ conversationId?, text }`; streams Server-Sent Events with `Accept: text/event-stream`: `start`, `status`, `text`, `card`, `done`; otherwise one JSON reply), `POST /messages/:id/feedback`.
+
+**Setup.** Set `ANTHROPIC_API_KEY` in `server/.env` (backend secrets only). Without it the menu still works and typed text the menu can't match shows the main menu instead. For free testing, `CHAT_PROVIDER=gemini` with `GEMINI_API_KEY` answers typed questions with Google Gemini instead (those chats cost nothing in the spend estimate and cannot be continued on Claude). The super admin controls it in Admin > Settings: on/off, the model (Claude Opus 5.5 by default, or Sonnet 5.5 / Haiku 5.5), messages per person per day, and a daily spend limit in rupees. Chats are deleted 90 days after their last message.
+
+**Edge cases handled.** Daily and per-minute limits; a chat lock so two tabs cannot reply at once; read-only chats after a role change; a turn limit per chat; stopping mid-reply; Claude busy, declined or cut off; a refused API key or request pauses typed questions for a few minutes, so people get the menu instead of errors; replies are capped at 3 lookup rounds and 30 seconds; lookups that fail or time out (the assistant says so instead of guessing); prompt injection inside venue text; never asking for OTPs, passwords or card details.
+
+### Keeping the assistant in step with the app (do this with every feature change)
+
+The assistant must change whenever the app does. When you change a feature (booking, cancellation and refunds, offers, court sets, live scoring, owner or admin screens):
+
+1. **Live numbers are never written into the assistant.** Refund steps, cancel cutoffs, the booking window, fees, offer limits, prices and slots come from tools at the moment of the answer, so an admin's change reaches the assistant at once. Keep it that way: if you add a setting, expose it through `get_policies` or `admin_settings`, not in an article.
+2. **Update the tool** that wraps the feature in `server/src/modules/chat/tools/` (new fields, renamed functions, new screens for buttons in `common.tools.js` and both apps' `chatRoutes.ts`).
+3. **Update the help article** in `server/src/modules/chat/knowledge/` that describes it. Each article lists the code it covers (`covers:`); add new files there.
+4. **Update the menu**: the step that shows the feature in `server/src/modules/chat/menu/` (new choices, new fields), and its help topic in `menu/menu.help.js` (then set the topic's `reviewed` date to today). A new screen needs a card route in both apps' `chatRoutes.ts`.
+5. **Run the checks:**
+   - `cd server && npm test` (the chat tests fail if an article covers a file that moved, contains a price or percent, or if a tool's wrapped function was renamed; the menu test walks every option for each role and fails on a broken step, a help topic with a hard-coded number, or a discouraging owner figure).
+   - `npm run chat:check` lists articles and help topics whose covered code changed after they were last reviewed.
+   - Before a release, or after changing a prompt, tool, article or model: `npm run chat:eval -- --yes` asks the real assistant every question in `tests/chat-evals/cases.json` (costs a little money; add cases for new features).
+
+## 28. Push Notifications, Crash Reports and App Updates
+
+Push notifications are app-only (the website keeps its emails). Server code: `server/src/core/services/push-messages.js` (what is said, to whom), `push-outbox.repo.js` (queue and phone tokens), `push.service.js` (Expo's push API) and `core/workers/push-notification.worker.js`.
+
+- **What is pushed.** Players: booking confirmed ("You're booked"), a paid game called off by the venue or TurfArena, a payment that arrived after the slot hold ended, refund sent, refund held up. Owners: every new online booking ("New booking at …"; tapping it opens Bookings with that entry code). Not pushed: things the person just did on screen (their own cancel or reschedule, a failed payment) and walk-ins.
+- **How.** Pushes are written to `PushOutbox` in the same transaction as the change, next to the email (`enqueueBookingEmail` queues both), so a rolled-back change never notifies. The background worker sends them with retries (up to 6 attempts) in batches of 100.
+- **Which phones.** `PushToken` rows are saved by the app after sign-in and on launch (`POST /api/auth/push-token`) and removed on sign-out. A token moves to whoever signed in on that phone last. A phone that hasn't reported in since the account's sessions last ended (password change, signed out everywhere) is skipped and forgotten, as are deleted or suspended accounts, tokens Expo reports as `DeviceNotRegistered`, and tokens not seen for 120 days. Expo's delivery receipts are not checked yet.
+- **Setup.** No server key is needed. The app needs a development or store build with an EAS project id and FCM/APNs credentials (`mobile/README.md`). Android shows pushes on the "Booking updates" channel, which the app creates (`PUSH_CHANNEL_ID`).
+- **Crash reports** (app): Sentry, errors only and no personal data, off until `EXPO_PUBLIC_SENTRY_DSN` is set.
+- **Over-the-air updates** (app): EAS Update on the `preview` and `production` channels, downloaded quietly and applied on the next launch. Store-only updates still use the "Oldest app version allowed" setting.
+- **Assistant.** Help topic `notifications` (`menu/menu.help.js`) and `knowledge/notifications.md`; typed words like "notifications" or "alerts" open it.
+

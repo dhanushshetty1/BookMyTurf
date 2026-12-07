@@ -21,6 +21,17 @@ export const formatDate = (dateInput: string | Date | null | undefined): string 
   }).format(parsed);
 };
 
+/** "Sat, 12 Dec" (India date), as the app shows days. */
+export const formatDayLabel = (dateInput: string | Date | null | undefined): string => {
+  if (!dateInput) return '';
+  const parsed = parseDate(dateInput);
+  if (Number.isNaN(parsed.getTime())) return '';
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+    .formatToParts(parsed).map((p) => [p.type, p.value]));
+  const thisYear = new Intl.DateTimeFormat('en-GB', { year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date());
+  return `${parts.weekday}, ${parts.day} ${parts.month}${parts.year !== thisYear ? ` ${parts.year}` : ''}`;
+};
+
 export const formatDateLabel = (dateInput: string | Date | null | undefined): string => {
   if (!dateInput) return '';
 

@@ -8,7 +8,7 @@ import type { AdminList } from './useAdminList';
 import { statusLabel, type Tone } from './adminUtils';
 import styles from './Admin.module.css';
 
-export type Section = 'overview' | 'venues' | 'people' | 'bookings' | 'payments' | 'requests' | 'activity' | 'settings';
+export type Section = 'overview' | 'venues' | 'people' | 'bookings' | 'payments' | 'offers' | 'requests' | 'activity' | 'settings' | 'assistant';
 
 /** What every section can reach: who is signed in, messages, and opening another record. */
 export interface AdminCtx {
@@ -17,7 +17,7 @@ export interface AdminCtx {
   /** Something changed: reload the overview counts and the open lists. */
   changed: () => void;
   reloadKey: number;
-  go: (section: Section, status?: string) => void;
+  go: (section: Section, status?: string, search?: string) => void;
   openVenue: (id: string) => void;
   openPerson: (id: string) => void;
 }

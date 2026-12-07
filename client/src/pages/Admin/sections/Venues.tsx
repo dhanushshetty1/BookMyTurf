@@ -21,9 +21,9 @@ const FILTERS = [
   { value: 'NO_SLOTS', label: 'No slots' },
 ];
 
-export default function Venues({ initialStatus }: { initialStatus: string }) {
+export default function Venues({ initialStatus, initialSearch = '' }: { initialStatus: string; initialSearch?: string }) {
   const { reloadKey, openVenue, openPerson } = useAdmin();
-  const list = useAdminList<Venue>(adminService.turfs, { status: initialStatus, reloadKey });
+  const list = useAdminList<Venue>(adminService.turfs, { status: initialStatus, search: initialSearch, reloadKey });
   return (
     <>
       <Toolbar list={list} placeholder="Venue, area or owner" filters={FILTERS} />

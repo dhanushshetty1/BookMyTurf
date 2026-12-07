@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { ArrowRight, Building2, ChevronRight, LocateFixed, MapPin, Search, UserRound } from 'lucide-react-native';
+import { ArrowRight, Building2, ChevronRight, LocateFixed, MapPin, Radio, Search } from 'lucide-react-native';
 import { Alert, Button, Card, Display, EmptyState, IconButton, Input, Screen, SectionHeader } from '../../components/ui';
 import { BookAgainCard } from '../../components/home/BookAgainCard';
 import { NextGameCard } from '../../components/home/NextGameCard';
@@ -18,7 +18,9 @@ import { istClockTime, sportLabel } from '../../utils/format';
 import { distanceKm } from '../../utils/geo';
 import { HOME_SPORTS, venuesBySport } from '../../utils/home';
 import { useNearMe } from '../../utils/useNearMe';
+import { PlatformOfferBanner } from '../../components/offers/PlatformOfferBanner';
 import { useNow } from '../../utils/useNow';
+import { takeLoggedOutNote } from '../../lib/loggedOutNote';
 
 const CAROUSEL_CARD_WIDTH = 300;
 
@@ -29,6 +31,13 @@ const CAROUSEL_CARD_WIDTH = 300;
 export default function HomeScreen() {
   useTheme();
   const router = useRouter();
+  const [loggedOutNote, setLoggedOutNote] = useState('');
+  useFocusEffect(useCallback(() => {
+    if (!takeLoggedOutNote()) return undefined;
+    setLoggedOutNote('You’re logged out. See you on the turf soon.');
+    const timer = setTimeout(() => setLoggedOutNote(''), 4000);
+    return () => { clearTimeout(timer); setLoggedOutNote(''); };
+  }, []));
   const now = useNow();
   const user = useAppSelector((s) => s.auth.user);
   const [refreshing, setRefreshing] = useState(false);
@@ -99,8 +108,11 @@ export default function HomeScreen() {
           <Text style={styles.brand}>TURF ARENA</Text>
           <Text style={type.small} numberOfLines={1}>{user ? `Hi ${user.name.split(' ')[0]}` : 'Sports turf booking'}</Text>
         </View>
-        <IconButton icon={UserRound} label="Profile" onPress={() => router.push('/profile')} size={40} />
+        <IconButton icon={Radio} label="Watch a live match" onPress={() => router.push('/watch')} size={40} />
       </View>
+
+      {/* Just logged out: a short note, gone after a few seconds */}
+      <Alert message={loggedOutNote} tone="success" style={{ marginHorizontal: space.lg, marginTop: space.md }} />
 
       {/* Featured games: first thing on Home when there are any */}
       {games.length ? (
@@ -180,6 +192,9 @@ export default function HomeScreen() {
           </Text>
         ) : null}
       </View>
+
+      {/* The platform's offer (nothing when there is none) */}
+      <PlatformOfferBanner style={{ marginHorizontal: space.lg, marginTop: space.lg }} />
 
       {/* Loading / error / no venues yet */}
       {!hasTurfs && !isLoading ? (

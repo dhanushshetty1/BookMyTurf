@@ -2,6 +2,7 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import prisma from '../../core/config/db.js';
 import { sendPasswordResetCode } from '../../core/services/email.service.js';
+import { logger } from '../../core/config/logger.js';
 
 // "Forgot password": a 6-digit code by email, then a new password. Setting it bumps the
 // account's session version, so every other signed-in device is logged out.
@@ -42,7 +43,7 @@ const issueCode = async (user, { byAdmin = false } = {}) => {
   const data = { codeHash: hashCode(user.id, code), expiresAt: new Date(now.getTime() + CODE_TTL_MS), attempts: 0, lastSentAt: now };
   await prisma.passwordResetCode.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
 
-  if (isDevelopment()) console.warn(`[dev] Password reset code for ${maskEmail(user.email)}: ${code}`);
+  if (isDevelopment()) logger.warn(`[dev] Password reset code for ${maskEmail(user.email)}: ${code}`);
   try {
     await sendPasswordResetCode({ to: user.email, name: user.name, code, minutes: CODE_TTL_MS / 60_000, byAdmin });
   } catch (error) {
@@ -60,8 +61,8 @@ export const requestPasswordReset = async (emailInput) => {
   if (user) {
     try {
       await issueCode(user);
-    } catch {
-      console.error('A password reset code could not be sent.');
+    } catch (error) {
+      logger.error('A password reset code could not be sent', error);
     }
   }
   return { message: 'If an account uses this email, we have sent it a code.', resendInSeconds: RESEND_COOLDOWN_MS / 1000 };
@@ -94,7 +95,7 @@ export const resetPasswordWithCode = async ({ email: emailInput, code, newPasswo
     await tx.passwordResetCode.delete({ where: { userId: account.id } });
     return tx.user.update({
       where: { id: account.id },
-      data: { passwordHash, sessionVersion: { increment: 1 }, emailVerifiedAt: account.emailVerifiedAt || new Date() },
+      data: { passwordHash, sessionVersion: { increment: 1 }, sessionEndReason: 'PASSWORD_CHANGED', sessionEndedAt: new Date(), emailVerifiedAt: account.emailVerifiedAt || new Date() },
     });
   });
   if (!user) throw httpError(400, 'That code is wrong or has expired. Ask for a new one.');

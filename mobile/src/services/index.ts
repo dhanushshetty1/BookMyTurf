@@ -1,5 +1,7 @@
 import type { CourtSurface } from '../utils/courtSets';
+import type { OwnerApplicationView } from '../utils/ownerApplication';
 import api, { sendMultipart, type MultipartValue } from './api';
+import type { OwnerDay } from '../utils/dayBoard';
 
 export const authService = {
   login: async (credentials: { email: string; password: string }) => (await api.post('/auth/login', credentials)).data,
@@ -21,6 +23,10 @@ export const authService = {
   resetPassword: async (data: { email: string; code: string; newPassword: string }) => (await api.post('/auth/reset-password', data)).data,
   /** Permanently deletes the player's account (needs their password). */
   deleteAccount: async (password: string) => (await api.delete('/auth/account', { data: { password } })).data,
+  /** Push notifications: save this phone's token for the signed-in account. */
+  savePushToken: async (token: string, platform: 'ios' | 'android') => (await api.post('/auth/push-token', { token, platform })).data,
+  /** Sign-out: stop pushes to this phone (no login needed). */
+  removePushToken: async (token: string) => (await api.post('/auth/push-token/remove', { token })).data,
 };
 
 /** One game on the owner's Today view (a multi-slot booking is one game). */
@@ -36,6 +42,31 @@ export type OwnerTodayGame = {
   endTimeUTC: string;
   totalAmount: number;
   slotCount: number;
+  /** When the pass was checked in at the gate, or null. */
+  checkedInAt?: string | null;
+};
+
+/** What the venue sees after checking in a pass. */
+export type CheckInResult = {
+  code: string;
+  alreadyCheckedIn: boolean;
+  checkedInAt: string;
+  name: string;
+  turfName: string;
+  courts: string[];
+  bookingType: 'FULL' | 'HALF';
+  isOffline: boolean;
+  startTimeUTC: string;
+  endTimeUTC: string;
+};
+
+/** The free times a booking can move to on one day, or why it can't move. */
+export type RescheduleOptions = {
+  canMove: boolean;
+  reason?: string;
+  price: number;
+  movesLeft: number;
+  slots: { slotId: string; courtId: string; courtName: string; startTimeUTC: string; endTimeUTC: string }[];
 };
 
 /**
@@ -67,8 +98,23 @@ export const bookingService = {
   },
   /** The owner dashboard's Today view. */
   getOwnerOverview: async (): Promise<OwnerOverview> => (await api.get('/bookings/owner/overview')).data,
-  /** Owners and admins: confirm or cancel a booking at their turf. */
-  updateBookingStatus: async (bookingId: string, status: string) => (await api.patch(`/bookings/${bookingId}/status`, { status })).data,
+  /** The day board: every court's slots and bookings on one India day (YYYY-MM-DD). */
+  getOwnerDay: async (date: string): Promise<OwnerDay> => (await api.get('/bookings/owner/day', { params: { date } })).data,
+  /** Owners and admins: confirm or cancel a booking at their turf; `reason` tells the player why it was called off. */
+  updateBookingStatus: async (bookingId: string, status: string, reason?: string) =>
+    (await api.patch(`/bookings/${bookingId}/status`, reason ? { status, reason } : { status })).data,
+  /** Owners: check in the pass a player shows (the scanned QR or the typed code). */
+  /** `early` lets the player in before check-in opens (on the day of the game). */
+  checkIn: async (code: string, early = false): Promise<CheckInResult> => (await api.post('/bookings/owner/check-in', early ? { code, early } : { code })).data,
+  /** Takes back a check-in (the wrong pass was scanned). */
+  undoCheckIn: async (code: string): Promise<{ code: string; undone: number }> => (await api.post('/bookings/owner/check-in/undo', { code })).data,
+  /** Players: whether their open pass has been checked in yet. */
+  checkInStatus: async (bookingId: string): Promise<{ checkedInAt: string | null }> => (await api.get(`/bookings/${bookingId}/check-in`)).data,
+  /** Players: the free times (same venue, sport and price) a booking can move to on `date` (India date). */
+  rescheduleOptions: async (bookingId: string, date: string): Promise<RescheduleOptions> =>
+    (await api.get(`/bookings/${bookingId}/reschedule-options`, { params: { date } })).data,
+  /** Players: move a booking to another time; returns the moved booking. */
+  reschedule: async (bookingId: string, slotId: string) => (await api.post(`/bookings/${bookingId}/reschedule`, { slotId })).data,
   /** Players: cancel their own booking (the whole booking when it has several slots). */
   cancelMyBooking: async (bookingId: string) => (await api.post(`/bookings/${bookingId}/cancel`)).data,
   createOfflineBooking: async (data: { turfId: string; courtId: string; slotId: string; guestName: string; guestPhone: string; guestEmail?: string; bookingType?: 'FULL' | 'HALF' }) =>
@@ -83,6 +129,8 @@ export type BookingOrderItem =
 export type CreatePaymentOrderPayload = {
   turfId: string;
   items: BookingOrderItem[];
+  /** A coupon code the player applied (the best automatic offer applies either way). */
+  code?: string;
 };
 
 export type VerifyPaymentPayload = {
@@ -141,11 +189,14 @@ export const ownerOnboardingService = {
     (await api.post('/owner-onboarding/applications', application)).data,
   invitationDetails: async (token: string) => (await api.get(`/owner-onboarding/invitations/${encodeURIComponent(token)}`)).data,
   completeRegistration: async (token: string, password?: string) => (await api.post('/owner-onboarding/invitations/complete', { token, password })).data,
+  /** Where an application stands (the id came back when it was sent). */
+  status: async (id: string): Promise<OwnerApplicationView> => (await api.get(`/owner-onboarding/applications/${encodeURIComponent(id)}`)).data,
 };
 
 /** The admin dashboard API (same as the website). Lists take search/status/role/page/pageSize; changes are super admin only, except cancelling a booking. */
 export const adminService = {
   overview: async () => (await api.get('/admin/overview')).data,
+  assistant: async () => (await api.get('/admin/assistant')).data,
   accounts: async (params: Record<string, string>) => (await api.get('/admin/accounts', { params })).data,
   account: async (id: string) => (await api.get(`/admin/accounts/${id}`)).data,
   turfs: async (params: Record<string, string>) => (await api.get('/admin/turfs', { params })).data,
@@ -172,3 +223,4 @@ export const adminService = {
   settleRefund: async (id: string, note: string) => (await api.post(`/admin/refunds/${id}/settle`, { note })).data,
   updateSettings: async (values: Record<string, number | null>) => (await api.patch('/admin/settings', { values })).data,
 };
+

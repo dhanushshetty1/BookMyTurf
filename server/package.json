@@ -12,10 +12,15 @@
     "admin:reset-super-admin-password": "node src/scripts/reset-super-admin-password.js",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "chat:check": "node src/scripts/chat-check.js",
+    "chat:eval": "node src/scripts/chat-eval.js",
+    "start:prod": "prisma migrate deploy && node src/server.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "@aws-sdk/client-s3": "^3.1156.0",
+    "@google/genai": "^3.7.0",
     "@prisma/client": "^6.0.0",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.2",
@@ -29,6 +34,6 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.0",
-    "prisma": "^6.0.0"
+    "prisma": "^6.19.3"
   }
 }

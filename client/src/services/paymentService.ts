@@ -8,6 +8,8 @@ export type BookingOrderItem =
 export type CreatePaymentOrderPayload = {
   turfId: string;
   items: BookingOrderItem[];
+  /** A coupon code the player applied (the best automatic offer applies either way). */
+  code?: string;
 };
 
 export type VerifyPaymentPayload = {

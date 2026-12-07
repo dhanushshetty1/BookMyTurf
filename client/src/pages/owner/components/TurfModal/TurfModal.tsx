@@ -9,9 +9,16 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { TimePicker } from '@mui/x-date-pickers/TimePicker';
 import dayjs, { Dayjs } from 'dayjs';
+import type { Turf } from '../../../../types/venue';
+
+/** A court being added while registering a venue: prices as typed. */
+type DraftCourt = {
+  id: string; name: string; type: string; pricePerHour: string; weekendPricePerHour: string;
+  allowHalfCourtBooking: boolean; halfCourtPricePerHour: string; halfCourtWeekendPricePerHour: string; images?: string[];
+};
 
 interface TurfModalProps {
-  turf: any | null;
+  turf: Turf | null;
   onClose: () => void;
   onRefresh: () => void;
 }
@@ -35,7 +42,8 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
     longitude: turf?.longitude || ''
   });
   
-  const [courts, setCourts] = useState<any[]>(turf?.courts || []);
+  // Only used while registering (no turf yet), so it starts empty.
+  const [courts, setCourts] = useState<DraftCourt[]>([]);
   /**
    * Courts are part of this form only when registering a turf. Afterwards each court (and each
    * court set) is edited on its own card: re-saving them all here sent set prices the server
@@ -77,7 +85,7 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
     setCourts(courts.filter(c => c.id !== id));
   };
 
-  const handleCourtChange = (id: string, field: string, value: any) => {
+  const handleCourtChange = <K extends keyof DraftCourt>(id: string, field: K, value: DraftCourt[K]) => {
     const nextValue = field === 'pricePerHour' || field === 'weekendPricePerHour' || field === 'halfCourtPricePerHour' || field === 'halfCourtWeekendPricePerHour'
       ? sanitizePrice(String(value))
       : value;
@@ -254,7 +262,7 @@ const TurfModal: React.FC<TurfModalProps> = ({ turf, onClose, onRefresh }) => {
 
       onRefresh();
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       setError(apiErrorMessage(err, 'Failed to save turf details.'));
     } finally {
       setIsLoading(false);

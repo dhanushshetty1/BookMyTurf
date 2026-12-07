@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { venueReason } from '../../../utils/bookingMoments';
 import { bookingService, type OwnerBooking } from '../../../services/bookingService';
 import styles from './OwnerBookings.module.css';
 import { Calendar, Eye, EyeOff, RotateCcw, Search, X, XCircle } from 'lucide-react';
@@ -22,7 +23,11 @@ const EMPTY_MESSAGES: Record<BookingView, string> = {
 };
 
 /** Every booking at the owner's turf, by day: look up a code or cancel. Same rules as the mobile app. */
-const OwnerBookings: React.FC = () => {
+/** Why a venue calls a game off (the app offers the same). */
+const CANCEL_REASONS = ['Rain', 'Maintenance', 'Venue closed', 'Other'] as const;
+type CancelReason = (typeof CANCEL_REASONS)[number];
+
+const OwnerBookings: React.FC<{ initialSearch?: string }> = ({ initialSearch = '' }) => {
   const [bookings, setBookings] = useState<OwnerBooking[]>([]);
   // Recent bookings load first; "Show older bookings" pages back from here.
   const [olderCursor, setOlderCursor] = useState<string | null>(null);
@@ -31,10 +36,13 @@ const OwnerBookings: React.FC = () => {
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
   const [revealedIds, setRevealedIds] = useState<string[]>([]);
-  const [view, setView] = useState<BookingView>('UPCOMING');
+  // Opened from a gate result ("View booking"): that pass, whatever its state.
+  const [view, setView] = useState<BookingView>(initialSearch ? 'ALL' : 'UPCOMING');
   const [filterDate, setFilterDate] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState(initialSearch);
   const [cancelId, setCancelId] = useState<string | null>(null);
+  // Why the venue is calling it off: the player sees it ("Called off · Rain").
+  const [cancelReason, setCancelReason] = useState<CancelReason>('Rain');
   const [busyId, setBusyId] = useState<string | null>(null);
   const now = useNow();
 
@@ -78,7 +86,7 @@ const OwnerBookings: React.FC = () => {
     setActionError('');
     setBusyId(id);
     try {
-      await bookingService.updateBookingStatus(id, 'CANCELLED');
+      await bookingService.updateBookingStatus(id, 'CANCELLED', cancelReason);
       await load();
     } catch (err) {
       setActionError(apiErrorMessage(err, 'Could not update this booking. Please try again.'));
@@ -204,12 +212,23 @@ const OwnerBookings: React.FC = () => {
 
                     <div className={styles.tags}>
                       {live && <span className={`${styles.tag} ${styles.tagLive}`}><i aria-hidden="true" /> Live</span>}
-                      {cancelled && <span className={`${styles.tag} ${styles.tagCancelled}`}>Cancelled</span>}
+                      {cancelled && (
+                        <span className={`${styles.tag} ${styles.tagCancelled}`}>
+                          {booking.cancelledBy === 'VENUE' ? `Called off${venueReason(booking) ? ` · ${venueReason(booking)}` : ''}` : booking.cancelledBy === 'PLAYER' ? 'Cancelled by player' : 'Cancelled'}
+                        </span>
+                      )}
+                      {!cancelled && booking.checkedInAt && <span className={`${styles.tag} ${styles.tagCheckedIn}`}>Checked in</span>}
                       {booking.bookingStatus === 'PENDING' && <span className={`${styles.tag} ${styles.tagPending}`}>Awaiting payment</span>}
                       {!cancelled && booking.isOffline && <span className={`${styles.tag} ${styles.tagWalkIn}`}>Walk-in</span>}
+                      {/* A TurfArena offer is paid by the platform: the venue still earns the full price. */}
+                      {booking.discountAmount ? (
+                        <span className={`${styles.tag} ${styles.tagOffer}`}>
+                          {booking.discountFundedBy === 'PLATFORM' ? 'TurfArena offer' : `Your offer −${rupees(booking.discountAmount)}`}
+                        </span>
+                      ) : null}
                     </div>
 
-                    <strong className={styles.amount}>{rupees(booking.totalAmount)}</strong>
+                    <strong className={styles.amount}>{rupees(booking.totalAmount + (booking.discountFundedBy === 'PLATFORM' ? booking.discountAmount || 0 : 0))}</strong>
 
                     {/* Only confirmed games still to finish can be cancelled: a finished one was played, and an unpaid
                         checkout releases itself when its hold runs out. */}
@@ -217,7 +236,7 @@ const OwnerBookings: React.FC = () => {
                       {booking.bookingStatus === 'CONFIRMED' && !finished && (
                         <button
                           type="button"
-                          onClick={() => setCancelId(booking.id)}
+                          onClick={() => { setCancelReason('Rain'); setCancelId(booking.id); }}
                           className={`${styles.actionBtn} ${styles.cancelBtn}`}
                           disabled={busyId === booking.id}
                           title="Cancel booking"
@@ -244,7 +263,7 @@ const OwnerBookings: React.FC = () => {
       <ConfirmationModal
         isOpen={Boolean(cancelId)}
         title="Cancel this booking?"
-        message={`${cancelTarget?.bookingGroupId ? 'This is a multi-slot booking: all its time slots share one entry pass and payment, so they will all be cancelled together. ' : ''}This can't be undone. If the player paid online, the refund goes back to their original payment method within 5–7 business days.`}
+        message={`${cancelTarget?.bookingGroupId ? 'This is a multi-slot booking: all its time slots share one entry pass and payment, so they will all be cancelled together. ' : ''}This can't be undone. If the player paid online, they get a full refund to how they paid.`}
         confirmLabel="Yes, cancel booking"
         cancelLabel="No, keep it"
         onConfirm={() => {
@@ -252,7 +271,17 @@ const OwnerBookings: React.FC = () => {
           setCancelId(null);
         }}
         onCancel={() => setCancelId(null)}
-      />
+      >
+        <fieldset className={styles.reasons}>
+          <legend>Why? The player sees this</legend>
+          {CANCEL_REASONS.map((reason) => (
+            <label key={reason} className={`${styles.reason} ${cancelReason === reason ? styles.reasonOn : ''}`}>
+              <input type="radio" name="cancel-reason" value={reason} checked={cancelReason === reason} onChange={() => setCancelReason(reason)} />
+              {reason}
+            </label>
+          ))}
+        </fieldset>
+      </ConfirmationModal>
     </div>
   );
 };

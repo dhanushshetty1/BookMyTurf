@@ -454,3 +454,8 @@
   width: 100%;
   margin-top: auto;
 }
+
+/* Offers: the platform's offer above the list, and one line per court */
+.offerBanner { margin-bottom: 1rem; }
+.offerLine { display: block; margin-top: 0.35rem; }
+.offerLine:empty { display: none; }

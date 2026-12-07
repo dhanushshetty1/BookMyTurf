@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -24,14 +24,20 @@ import { groupCourts, type CourtSet } from '../../utils/courtSets';
 import { OfflineBookingSheet } from '../../components/owner/OfflineBookingSheet';
 import { OwnerToday } from '../../components/owner/OwnerToday';
 import { OwnerBookingsList } from '../../components/owner/OwnerBookingsList';
-import { turfService } from '../../services';
+import { OwnerOffers } from '../../components/owner/OwnerOffers';
+import { WalkInMoment, type SavedWalkIn } from '../../components/owner/OwnerMoments';
+import { VenueLiveMoment } from '../../components/owner/VenueLiveMoment';
+import { bookingService, turfService } from '../../services';
 import { useAppSelector } from '../../store';
 import { resolveImageUrl } from '../../utils/imageUrl';
 import { courtCaption, formatTime, rupees, sportLabel } from '../../utils/format';
 import { slotsStatus } from '../../utils/ownerCourts';
 import { useNow } from '../../utils/useNow';
+import { venueLive, venueLiveKey } from '../../utils/accountMoments';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
-type View_ = 'TODAY' | 'TURFS' | 'BOOKINGS';
+type View_ = 'TODAY' | 'TURFS' | 'BOOKINGS' | 'OFFERS';
+const SECTION_VIEWS: Record<string, View_> = { today: 'TODAY', venues: 'TURFS', bookings: 'BOOKINGS', offers: 'OFFERS' };
 
 export default function OwnerScreen() {
   useTheme();
@@ -50,8 +56,27 @@ export default function OwnerScreen() {
   const [setForm, setSetForm] = useState<{ open: boolean; set: CourtSet | null }>({ open: false, set: null });
   const [chooserOpen, setChooserOpen] = useState(false);
   const [addingSetId, setAddingSetId] = useState<string | null>(null);
+  // "Booked in" after a walk-in, with today's games and earnings (fetched after the save).
+  const [walkIn, setWalkIn] = useState<SavedWalkIn | null>(null);
+  const [walkInToday, setWalkInToday] = useState<{ games: number; earned: number } | null>(null);
   const [offlineOpen, setOfflineOpen] = useState(false);
   const [bookingsKey, setBookingsKey] = useState(0);
+  // An entry code to look up on Bookings ("View booking" after a gate scan).
+  const [findCode, setFindCode] = useState('');
+  // The assistant's buttons and the day board open a section (`section`: today, venues, bookings,
+  // offers), once per request; `code` searches Bookings for an entry code. `n` changes on every
+  // tap, so the same button works twice.
+  const { section: requestedSection, n: requestNo, code: requestedCode } = useLocalSearchParams<{ section?: string; n?: string; code?: string }>();
+  const requestKey = requestedSection ? `${requestedSection}:${requestNo ?? ''}` : null;
+  const [appliedRequest, setAppliedRequest] = useState<string | null>(null);
+  if (requestKey && requestKey !== appliedRequest) {
+    setAppliedRequest(requestKey);
+    const wanted = SECTION_VIEWS[requestedSection!];
+    if (wanted) setView(wanted);
+    if (wanted === 'BOOKINGS') { setFindCode(requestedCode || ''); setBookingsKey((k) => k + 1); }
+  }
+  // "You're live": the venue it is showing for (once per venue on this phone).
+  const [liveFor, setLiveFor] = useState<string | null>(null);
   const now = useNow();
 
   const fetchTurfs = useCallback(async () => {
@@ -64,10 +89,24 @@ export default function OwnerScreen() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (user?.role === 'OWNER') void fetchTurfs(); }, [fetchTurfs, user?.role]);
 
+  const myTurf = turfs[0] || null;
+  const live = venueLive(myTurf, now);
+  const liveTurfId = live ? myTurf.id as string : null;
+  // A new venue's first bookable courts: "You're live", once.
+  useEffect(() => {
+    if (!liveTurfId) return undefined;
+    let active = true;
+    AsyncStorage.getItem(venueLiveKey(liveTurfId)).then((seen) => {
+      if (!active || seen) return;
+      setLiveFor(liveTurfId);
+      return AsyncStorage.setItem(venueLiveKey(liveTurfId), new Date().toISOString());
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [liveTurfId]);
+
   if (!user) return <Redirect href="/" />;
   if (user.role !== 'OWNER') return <Redirect href="/" />;
 
-  const myTurf = turfs[0] || null;
   const courts: any[] = myTurf?.courts || [];
   const isFuture = (slot: any) => new Date(slot.startTimeUTC).getTime() > now;
   const firstCourtWithoutSlots = courts.find((c) => !(c.slots || []).some(isFuture));
@@ -114,6 +153,14 @@ export default function OwnerScreen() {
   };
 
   const refreshAll = () => { void fetchTurfs(); setBookingsKey((k) => k + 1); };
+  const walkInSaved = (booking: SavedWalkIn) => {
+    refreshAll();
+    setWalkInToday(null);
+    setTimeout(() => setWalkIn(booking), 350);
+    bookingService.getOwnerOverview()
+      .then((o) => setWalkInToday({ games: o.today.games, earned: o.today.revenue }))
+      .catch(() => undefined);
+  };
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
@@ -128,14 +175,17 @@ export default function OwnerScreen() {
         <IconButton icon={UserRound} label="Your profile" onPress={() => router.push('/owner/profile')} bg={colors.surfaceHigh} />
       </View>
       <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>
-        <Segmented value={view} onChange={setView} options={[{ value: 'TODAY', label: 'Today' }, { value: 'TURFS', label: 'My Turf' }, { value: 'BOOKINGS', label: 'Bookings' }]} />
+        <Segmented value={view} onChange={setView} options={[{ value: 'TODAY', label: 'Today' }, { value: 'TURFS', label: 'My Turf' }, { value: 'BOOKINGS', label: 'Bookings' }, { value: 'OFFERS', label: 'Offers' }]} />
       </View>
 
       {view === 'TODAY' ? (
         <OwnerToday
           key={bookingsKey}
           onOfflineBooking={() => setOfflineOpen(true)}
-          onOpenBookings={() => setView('BOOKINGS')}
+          onOpenBookings={() => { setFindCode(''); setView('BOOKINGS'); }}
+          onFindBooking={(code) => { setFindCode(code); setBookingsKey((k) => k + 1); setView('BOOKINGS'); }}
+          onHelp={() => router.push('/chat')}
+          onOpenBoard={() => router.push('/owner/board')}
         />
       ) : view === 'TURFS' ? (
         <ScrollView
@@ -285,8 +335,10 @@ export default function OwnerScreen() {
             </>
           )}
         </ScrollView>
+      ) : view === 'OFFERS' ? (
+        <OwnerOffers />
       ) : (
-        <OwnerBookingsList key={bookingsKey} />
+        <OwnerBookingsList key={bookingsKey} initialSearch={findCode} />
       )}
 
       {turfForm.open ? <TurfFormSheet visible turf={turfForm.turf} onClose={() => setTurfForm({ open: false, turf: null })} onSaved={refreshAll} /> : null}
@@ -327,7 +379,25 @@ export default function OwnerScreen() {
         </View>
       </Sheet>
       {slotsTarget ? <ManageSlotsSheet visible target={slotsTarget} onClose={() => setSlotsTarget(null)} onChanged={() => void fetchTurfs()} /> : null}
-      {offlineOpen ? <OfflineBookingSheet visible onClose={() => setOfflineOpen(false)} onSaved={refreshAll} /> : null}
+      {offlineOpen ? <OfflineBookingSheet visible onClose={() => setOfflineOpen(false)} onSaved={walkInSaved} /> : null}
+      {walkIn ? (
+        <WalkInMoment
+          walkIn={walkIn}
+          today={walkInToday}
+          onClose={() => setWalkIn(null)}
+          onAddAnother={() => { setWalkIn(null); setTimeout(() => setOfflineOpen(true), 350); }}
+          onSchedule={() => { setWalkIn(null); setView('TODAY'); }}
+        />
+      ) : null}
+      {/* Waits for any open sheet (slots are usually opened in one) to close first. */}
+      {live && liveFor === myTurf?.id && !slotsTarget && !turfForm.open && !courtForm.open && !setForm.open && !chooserOpen && !offlineOpen && !walkIn ? (
+        <VenueLiveMoment
+          turf={myTurf}
+          live={live}
+          onClose={() => setLiveFor(null)}
+          onView={() => { setLiveFor(null); router.push({ pathname: '/turf/[id]', params: { id: myTurf.id } }); }}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }

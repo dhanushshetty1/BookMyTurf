@@ -33,6 +33,11 @@ export const createMemoryStore = ({ now = Date.now } = {}) => {
       window.count += 1;
       return { count: window.count, resetAt: window.resetAt };
     },
+    /** The key's count in its current window, without counting a request (0 once it expired). */
+    count(key) {
+      const window = windows.get(key);
+      return window && window.resetAt > now() ? window.count : 0;
+    },
     sweep,
     size: () => windows.size,
   };
@@ -64,19 +69,21 @@ const positive = (value, fallback) => {
 /**
  * The API's limits per client IP, per minute: reads (GET) and writes (everything else) counted
  * separately. Generous, because many phones on one mobile network can share an IP; tune with
- * RATE_LIMIT_READS_PER_MINUTE and RATE_LIMIT_WRITES_PER_MINUTE.
+ * RATE_LIMIT_READS_PER_MINUTE and RATE_LIMIT_WRITES_PER_MINUTE. Requests `exempt(req)` accepts
+ * are not counted.
  */
-export const apiRateLimits = ({ env = process.env, store = createMemoryStore() } = {}) => {
+export const apiRateLimits = ({ env = process.env, store = createMemoryStore(), exempt = () => false } = {}) => {
   const windowMs = 60_000;
-  const skipPreflight = (req) => req.method === 'OPTIONS';
+  // `exempt` leaves out routes with limits of their own (e.g. live match watching).
+  const notCounted = (req) => req.method === 'OPTIONS' || exempt(req);
   return [
     createRateLimit({
       name: 'read', windowMs, store, max: positive(env.RATE_LIMIT_READS_PER_MINUTE, 300),
-      skip: (req) => skipPreflight(req) || !READ_METHODS.has(req.method),
+      skip: (req) => notCounted(req) || !READ_METHODS.has(req.method),
     }),
     createRateLimit({
       name: 'write', windowMs, store, max: positive(env.RATE_LIMIT_WRITES_PER_MINUTE, 60),
-      skip: (req) => skipPreflight(req) || READ_METHODS.has(req.method),
+      skip: (req) => notCounted(req) || READ_METHODS.has(req.method),
     }),
   ];
 };

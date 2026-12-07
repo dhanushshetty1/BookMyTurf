@@ -90,3 +90,18 @@ export const phoneSignupSchema = z.object({
     email: z.string().trim().email('Invalid email address').max(254),
   }).strict(),
 });
+
+const expoPushTokenSchema = z.string().trim().max(200).regex(/^Expo(nent)?PushToken\[[A-Za-z0-9_-]+\]$/, 'Not a push token');
+
+/** The app saves this phone's push token after launch and sign-in. */
+export const savePushTokenSchema = z.object({
+  body: z.object({
+    token: expoPushTokenSchema,
+    platform: z.enum(['ios', 'android']),
+  }).strict(),
+});
+
+/** Sign-out: stop pushes to this phone. No login needed (the session may already be gone). */
+export const removePushTokenSchema = z.object({
+  body: z.object({ token: expoPushTokenSchema }).strict(),
+});

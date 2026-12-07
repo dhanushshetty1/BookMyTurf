@@ -1,14 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useSelector, useDispatch } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { LogOut, Menu, X } from 'lucide-react';
 import { type RootState } from '../../../store';
-import { logout } from '../../../features/auth/authSlice';
+import { useLogoutConfirm } from '../../../features/auth/useLogoutConfirm';
 import styles from './Navbar.module.css';
 
 const Navbar: React.FC = () => {
   const { isAuthenticated, user } = useSelector((state: RootState) => state.auth);
-  const dispatch = useDispatch();
   const location = useLocation();
   const [isScrolled, setIsScrolled] = useState(false);
   const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
@@ -42,10 +41,7 @@ const Navbar: React.FC = () => {
     return () => window.removeEventListener('keydown', closeMenuOnEscape);
   }, [isMenuOpen]);
 
-  const handleLogout = () => {
-    setOpenMenuPath(null);
-    dispatch(logout());
-  };
+  const { askLogout, logoutDialog } = useLogoutConfirm(() => setOpenMenuPath(null));
 
   // Owners and the admin dashboard have their own sidebars.
   if (isAuthenticated && (user?.role === 'OWNER' || location.pathname.startsWith('/admin'))) {
@@ -61,6 +57,7 @@ const Navbar: React.FC = () => {
   };
 
   return (
+    <>
     <nav className={navClasses}>
       <div className={styles.navContainer}>
         <Link to="/" className={styles.brand} onClick={() => setOpenMenuPath(null)}>
@@ -95,7 +92,7 @@ const Navbar: React.FC = () => {
               ) : (
                 <Link to="/dashboard" className={getLinkClass('/dashboard')} onClick={() => setOpenMenuPath(null)}>Dashboard</Link>
               )}
-              <button onClick={handleLogout} className={styles.logoutBtn} aria-label="Log out">
+              <button type="button" onClick={askLogout} className={styles.logoutBtn} aria-label="Log out" title="Log out">
                 <LogOut size={20} />
               </button>
             </div>
@@ -108,6 +105,8 @@ const Navbar: React.FC = () => {
         </div>
       </div>
     </nav>
+    {logoutDialog}
+    </>
   );
 };
 

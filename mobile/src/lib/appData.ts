@@ -36,6 +36,18 @@ export const bookingsResource = (userId: string) => {
   return resource;
 };
 
+/** The bookings saved on this phone, without asking the server (passes while TurfArena can't be reached). */
+export async function savedBookings(userId: string): Promise<any[]> {
+  const live = bookingsResource(userId).getState().data;
+  if (live) return live.bookings;
+  try {
+    const saved = JSON.parse((await AsyncStorage.getItem(bookingsKey(userId))) || 'null');
+    return Array.isArray(saved?.data?.bookings) ? saved.data.bookings : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Older past games for the Bookings tab, a page at a time after the cached first page
  * (`firstCursor`). Starts over when the first page moves on (new games ended).

@@ -87,4 +87,18 @@ export interface OwnerApplication {
 export interface PlatformSetting {
   key: string; label: string; help: string; unit: string; min: number; max: number; step: number;
   value: number; defaultValue: number; isDefault: boolean;
+  /** On/off, saved as 1 or 0. */
+  toggle?: boolean;
+  /** One of a list (e.g. the assistant's model), saved as the index of the choice. */
+  choices?: string[];
+  /** An app version saved as one number ("1.2.3" is 10203); 0 is off. */
+  version?: boolean;
+}
+
+/** The Assistant section (super admin): usage, estimated spend, and answers marked not helpful. */
+export interface AssistantOverview {
+  status: { enabled: boolean; configured: boolean; model: string; messagesPerPersonPerDay: number; dailyBudgetRs: number; usdToInr: number };
+  today: { people: number; chats: number; messages: number; answered: number; failed: number; spendRs: number; avgReplySeconds: number | null };
+  last7Days: { messages: number; spendRs: number; helpful: number; notHelpful: number };
+  notHelpful: { id: string; at: string; role: string; question: string; answer: string; lookups: string[] }[];
 }

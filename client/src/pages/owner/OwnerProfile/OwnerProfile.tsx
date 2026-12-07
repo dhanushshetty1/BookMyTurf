@@ -12,10 +12,12 @@ import { formatTime } from '../../../utils/formatTime';
 import { rupees } from '../../../utils/money';
 import { isValidPhone, PHONE_ERROR, phoneInputProps, sanitizePhoneInput } from '../../../utils/phone';
 import styles from './OwnerProfile.module.css';
+import type { Turf } from '../../../types/venue';
+import { showPasswordChanged } from '../../../components/account/AccountMoments';
 
 interface OwnerProfileProps {
   /** The owner's turf (from the dashboard), or null before one is registered. */
-  turf: any | null;
+  turf: Turf | null;
   onEditFacility: () => void;
   onLogout: () => void;
 }
@@ -177,7 +179,7 @@ const PasswordForm: React.FC = () => {
       // Other devices are now signed out; this one carries on with the new token.
       if (user && token) dispatch(loginSuccess({ ...user, token }));
       setCurrent(''); setNext(''); setConfirm('');
-      setMessage({ tone: 'ok', text: 'Password changed. You’ve been signed out on your other devices.' });
+      showPasswordChanged('change');
     } catch (err) {
       setMessage({ tone: 'error', text: apiErrorMessage(err, 'Could not change your password. Please try again.') });
     } finally {
@@ -216,7 +218,7 @@ const PasswordForm: React.FC = () => {
 };
 
 /** The owner's venue at a glance, with edit and a booking link to share with players. */
-const VenueCard: React.FC<{ turf: any | null; onEdit: () => void }> = ({ turf, onEdit }) => {
+const VenueCard: React.FC<{ turf: Turf | null; onEdit: () => void }> = ({ turf, onEdit }) => {
   const [copied, setCopied] = useState(false);
   if (!turf) {
     return (

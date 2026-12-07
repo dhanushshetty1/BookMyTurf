@@ -37,14 +37,15 @@ const makeUser = async (phone, role = 'USER') => {
 /** Requests a code in development and returns it (it is printed, not texted, there). */
 const requestCode = async (phone) => {
   const previous = process.env.NODE_ENV;
-  const warn = console.warn;
+  const write = process.stderr.write;
   let code = '';
   process.env.NODE_ENV = 'development';
-  console.warn = (line) => { const m = /code for \*+\d{4}: (\d{6})/.exec(String(line)); if (m) code = m[1]; };
+  // The server logger writes warnings to stderr.
+  process.stderr.write = (line) => { const m = /code for \*+\d{4}: (\d{6})/.exec(String(line)); if (m) code = m[1]; return true; };
   try {
     await authService.requestPhoneCode(phone);
   } finally {
-    console.warn = warn;
+    process.stderr.write = write;
     process.env.NODE_ENV = previous;
   }
   assert.match(code, /^\d{6}$/);

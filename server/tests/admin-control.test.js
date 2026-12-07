@@ -19,6 +19,8 @@ const [{ default: prisma }, admin, settings, window] = await Promise.all([
 const createdUserIds = new Set();
 const createdTurfIds = new Set();
 after(async () => {
+  // Skipped without a test database: never clear a developer's own platform settings.
+  if (!process.env.TEST_DATABASE_URL) { await prisma.$disconnect(); return; }
   await prisma.adminAction.deleteMany({ where: { actorId: { in: [...createdUserIds] } } });
   await prisma.platformSetting.deleteMany({});
   settings.applyPlatformSettings({ bookingWindowDays: null, playerCancelCutoffMinutes: null, platformCommissionPercent: null });

@@ -21,6 +21,8 @@ authPersistence.startListening({
     try {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
+      // The assistant's screens for this tab (they can hold bookings or, for admins, people's emails).
+      Object.keys(sessionStorage).filter((key) => key.startsWith('turfarena:chat:')).forEach((key) => sessionStorage.removeItem(key));
     } catch (error) {
       console.error('Could not clear the stored session.', error);
     }

@@ -16,9 +16,9 @@ const FILTERS = [
 ];
 
 /** Every change made from the admin dashboard, newest first. */
-export default function Activity() {
+export default function Activity({ initialSearch = '' }: { initialSearch?: string }) {
   const { reloadKey } = useAdmin();
-  const list = useAdminList<ActivityEntry>(adminService.activity, { reloadKey });
+  const list = useAdminList<ActivityEntry>(adminService.activity, { search: initialSearch, reloadKey });
   return (
     <>
       <Toolbar list={list} placeholder="What changed or who did it" filters={FILTERS} />

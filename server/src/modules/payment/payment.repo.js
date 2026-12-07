@@ -15,14 +15,20 @@ const lockPayment = async (tx, razorpayOrderId) => {
   `;
   return rows[0] || null;
 };
-export const enqueueRefundForPayment = async (tx, payment, failureReason) => {
+/**
+ * Queues the refund of an online payment: `percent` of what was paid (100 unless a player cancelled
+ * late). Nothing is queued when that comes to nothing. A payment is refunded at most once.
+ */
+export const enqueueRefundForPayment = async (tx, payment, failureReason, percent = 100) => {
   if (!payment || payment.provider !== 'RAZORPAY' || !payment.razorpayPaymentId) return null;
+  const amountPaise = Math.round(Number(payment.amount) * Math.min(100, Math.max(0, percent)));
+  if (amountPaise <= 0) return null;
   return await tx.refund.upsert({
     where: { paymentId: payment.id },
     create: {
       paymentId: payment.id,
       idempotencyKey: crypto.randomUUID(),
-      amountPaise: Math.round(Number(payment.amount) * 100),
+      amountPaise,
       currency: payment.currency || 'INR',
       failureReason
     },

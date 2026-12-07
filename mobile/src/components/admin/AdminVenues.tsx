@@ -20,10 +20,10 @@ const FILTERS = [
   { value: 'NO_SLOTS', label: 'No slots' },
 ];
 
-export function AdminVenues({ initialStatus }: { initialStatus: string }) {
+export function AdminVenues({ initialStatus, initialSearch = '' }: { initialStatus: string; initialSearch?: string }) {
   useTheme();
   const { openVenue } = useAdmin();
-  const list = useAdminList<any>(adminService.turfs, { status: initialStatus });
+  const list = useAdminList<any>(adminService.turfs, { status: initialStatus, search: initialSearch });
   return (
     <View>
       <ListControls list={list} placeholder="Venue, area or owner" filters={FILTERS} />

@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+
 import { turfService } from '../../../services/turfService';
 import styles from './OwnerTurfs.module.css';
 import {
   Plus, Edit2, Image as ImageIcon, Calendar, Layout,
   ClipboardList, LogOut, Zap, Sun, UserRound,
-  RotateCcw, Layers
+  RotateCcw, Layers, TicketPercent, LayoutGrid
 } from 'lucide-react';
 import TurfModal from '../components/TurfModal/TurfModal';
 import ManageSlotsModal from '../components/ManageSlotsModal/ManageSlotsModal';
@@ -12,20 +14,28 @@ import CourtModal from '../components/CourtModal/CourtModal';
 import CourtSetModal from '../components/CourtSetModal/CourtSetModal';
 import OwnerBookings from '../OwnerBookings/OwnerBookings';
 import OwnerToday from '../OwnerToday/OwnerToday';
+import OwnerDayBoard from '../OwnerDayBoard/OwnerDayBoard';
 import OwnerProfile from '../OwnerProfile/OwnerProfile';
+import OwnerOffers from '../OwnerOffers/OwnerOffers';
 import OfflineBookingModal from '../components/OfflineBookingModal/OfflineBookingModal';
-import { useDispatch } from 'react-redux';
-import { logout } from '../../../features/auth/authSlice';
-import { useNavigate } from 'react-router-dom';
+import { WalkInMoment, type SavedWalkIn } from '../components/OwnerMoments/OwnerMoments';
+import VenueLiveMoment from '../components/VenueLiveMoment/VenueLiveMoment';
+import { venueLive, venueLiveKey } from '../../../utils/accountMoments';
+import { bookingService } from '../../../services/bookingService';
+import { useLogoutConfirm } from '../../../features/auth/useLogoutConfirm';
 import { cssImageUrl } from '../../../utils/imageUrl';
 import { apiErrorMessage } from '../../../utils/apiError';
 import { courtSetDetails, groupCourts, type CourtSet } from '../../../utils/courtSets';
 import { useNow } from '../../../hooks/useNow';
 import { rupees, sportLabel } from '../../../utils/money';
 import { slotsStatus } from '../../../utils/ownerCourts';
+import type { Court, Turf } from '../../../types/venue';
+
+/** The owner console's sections. */
+export type OwnerView = 'TODAY' | 'BOARD' | 'TURFS' | 'BOOKINGS' | 'OFFERS' | 'PROFILE';
 
 const OwnerTurfs: React.FC = () => {
-  const [turfs, setTurfs] = useState<any[]>([]);
+  const [turfs, setTurfs] = useState<Turf[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -33,25 +43,44 @@ const OwnerTurfs: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSlotModalOpen, setIsSlotModalOpen] = useState(false);
   const [isCourtModalOpen, setIsCourtModalOpen] = useState(false);
-  const [editingTurf, setEditingTurf] = useState<any>(null);
-  const [editingCourt, setEditingCourt] = useState<any>(null);
+  const [editingTurf, setEditingTurf] = useState<Turf | null>(null);
+  const [editingCourt, setEditingCourt] = useState<Court | null>(null);
   const [activeCourtId, setActiveCourtId] = useState<string | null>(null);
   // Court sets (many identical tennis / pickleball courts).
   const [activeCourtSetId, setActiveCourtSetId] = useState<string | null>(null);
   const [setModal, setSetModal] = useState<{ open: boolean; set: CourtSet | null }>({ open: false, set: null });
   const [addingSetId, setAddingSetId] = useState<string | null>(null);
-  const [activeView, setActiveView] = useState<'TODAY' | 'TURFS' | 'BOOKINGS' | 'PROFILE'>('TODAY');
+  // "Booked in" after a walk-in, with today's games and earnings (fetched after the save).
+  const [walkIn, setWalkIn] = useState<SavedWalkIn | null>(null);
+  const [walkInToday, setWalkInToday] = useState<{ games: number; earned: number } | null>(null);
+  const walkInSaved = (saved: SavedWalkIn) => {
+    setWalkInToday(null);
+    setWalkIn(saved);
+    bookingService.getOwnerOverview()
+      .then((o) => setWalkInToday({ games: o.today.games, earned: o.today.revenue }))
+      .catch(() => undefined);
+  };
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [activeView, setActiveView] = useState<OwnerView>(() => (location.state as { ownerView?: OwnerView } | null)?.ownerView || 'TODAY');
+  // Opened on a section (the assistant's buttons): switch to it, then forget the request.
+  const requestedView = (location.state as { ownerView?: OwnerView } | null)?.ownerView;
+  useEffect(() => {
+    if (!requestedView) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- applies a one-time navigation request
+    setActiveView(requestedView);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [requestedView, navigate, location.pathname]);
   // Bumped after a walk-in booking so Today and Bookings reload.
   const [todayKey, setTodayKey] = useState(0);
+  // An entry code to look up on Bookings ("View booking" after a gate check).
+  const [findCode, setFindCode] = useState('');
   const [showOfflineModal, setShowOfflineModal] = useState(false);
+  // A free slot on the day board the walk-in form starts on.
+  const [walkInAt, setWalkInAt] = useState<{ courtId: string; date: string; slotId: string } | null>(null);
   const now = useNow();
-  const dispatch = useDispatch();
-  const navigate = useNavigate();
 
-  const handleLogout = () => {
-    dispatch(logout());
-    navigate('/login');
-  };
+  const { askLogout: handleLogout, logoutDialog } = useLogoutConfirm();
 
   const fetchTurfs = (silent = false) => {
     if (!silent) setIsLoading(true);
@@ -95,7 +124,7 @@ const OwnerTurfs: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleEditTurf = (turf: any) => {
+  const handleEditTurf = (turf: Turf) => {
     setEditingTurf(turf);
     setIsModalOpen(true);
   };
@@ -105,7 +134,7 @@ const OwnerTurfs: React.FC = () => {
     setIsCourtModalOpen(true);
   };
 
-  const handleEditCourt = (court: any) => {
+  const handleEditCourt = (court: Court) => {
     setEditingCourt(court);
     setIsCourtModalOpen(true);
   };
@@ -153,6 +182,22 @@ const OwnerTurfs: React.FC = () => {
   const myTurf = turfs.length > 0 ? turfs[0] : null;
   const courtCount = myTurf?.courts?.length || 0;
 
+  // "You're live": once per venue in this browser, when a new venue first has bookable courts.
+  const live = venueLive(myTurf, now);
+  const liveTurfId: string | null = live && myTurf ? myTurf.id : null;
+  const liveSeenBefore = useMemo(() => {
+    if (!liveTurfId) return true;
+    try { return Boolean(localStorage.getItem(venueLiveKey(liveTurfId))); } catch { return true; }
+  }, [liveTurfId]);
+  const [liveClosed, setLiveClosed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!liveTurfId || liveSeenBefore) return;
+    try { localStorage.setItem(venueLiveKey(liveTurfId), new Date().toISOString()); } catch { /* private mode */ }
+  }, [liveTurfId, liveSeenBefore]);
+  // Waits for any open window (slots are usually opened in one) to close first.
+  const showLive = live && !liveSeenBefore && liveClosed !== liveTurfId
+    && !isModalOpen && !isCourtModalOpen && !setModal.open && !isSlotModalOpen && !showOfflineModal && !walkIn;
+
   return (
     <div className={styles.dashboardContainer} data-theme="light">
       <aside className={styles.sidebar}>
@@ -170,17 +215,23 @@ const OwnerTurfs: React.FC = () => {
           <button type="button" aria-current={activeView === 'TODAY' ? 'page' : undefined} onClick={() => setActiveView('TODAY')} className={activeView === 'TODAY' ? styles.activeLink : ''}>
             <Sun size={18} /> Today
           </button>
+          <button type="button" aria-current={activeView === 'BOARD' ? 'page' : undefined} onClick={() => setActiveView('BOARD')} className={activeView === 'BOARD' ? styles.activeLink : ''}>
+            <LayoutGrid size={18} /> Day board
+          </button>
           <button type="button" aria-current={activeView === 'TURFS' ? 'page' : undefined} onClick={() => setActiveView('TURFS')} className={activeView === 'TURFS' ? styles.activeLink : ''}>
             <Layout size={18} /> My Turf
           </button>
           <button type="button" aria-current={activeView === 'BOOKINGS' ? 'page' : undefined} onClick={() => setActiveView('BOOKINGS')} className={activeView === 'BOOKINGS' ? styles.activeLink : ''}>
             <ClipboardList size={18} /> Bookings
           </button>
+          <button type="button" aria-current={activeView === 'OFFERS' ? 'page' : undefined} onClick={() => setActiveView('OFFERS')} className={activeView === 'OFFERS' ? styles.activeLink : ''}>
+            <TicketPercent size={18} /> Offers
+          </button>
           <button type="button" aria-current={activeView === 'PROFILE' ? 'page' : undefined} onClick={() => setActiveView('PROFILE')} className={activeView === 'PROFILE' ? styles.activeLink : ''}>
             <UserRound size={18} /> Profile
           </button>
           <div className={styles.navDivider}></div>
-          <button type="button" onClick={() => setShowOfflineModal(true)} className={styles.offlineSidebarBtn}>
+          <button type="button" onClick={() => { setWalkInAt(null); setShowOfflineModal(true); }} className={styles.offlineSidebarBtn}>
             <Zap size={18} /> Walk-in booking
           </button>
           {!myTurf ? (
@@ -210,9 +261,19 @@ const OwnerTurfs: React.FC = () => {
         {activeView === 'TODAY' ? (
           <OwnerToday
             refreshKey={todayKey}
-            onOfflineBooking={() => setShowOfflineModal(true)}
-            onOpenBookings={() => setActiveView('BOOKINGS')}
+            onOfflineBooking={() => { setWalkInAt(null); setShowOfflineModal(true); }}
+            onOpenBookings={() => { setFindCode(''); setActiveView('BOOKINGS'); }}
+            onFindBooking={(code) => { setFindCode(code); setTodayKey((k) => k + 1); setActiveView('BOOKINGS'); }}
+            onOpenBoard={() => setActiveView('BOARD')}
           />
+        ) : activeView === 'BOARD' ? (
+          <OwnerDayBoard
+            refreshKey={todayKey}
+            onWalkIn={(at) => { setWalkInAt(at); setShowOfflineModal(true); }}
+            onFindBooking={(code) => { setFindCode(code); setTodayKey((k) => k + 1); setActiveView('BOOKINGS'); }}
+          />
+        ) : activeView === 'OFFERS' ? (
+          <OwnerOffers />
         ) : activeView === 'PROFILE' ? (
           <OwnerProfile
             turf={myTurf}
@@ -274,11 +335,11 @@ const OwnerTurfs: React.FC = () => {
                     </div>
                   )}
 
-                  {groupCourts<any>(myTurf.courts || [], myTurf.courtSets).map((entry) => {
+                  {groupCourts(myTurf.courts || [], myTurf.courtSets).map((entry) => {
                     if (entry.kind === 'set') {
                       const { set, courts } = entry;
-                      const activeCount = courts.filter((c: any) => c.status === 'ACTIVE').length;
-                      const withoutSlots = courts.filter((c: any) => !(c.slots || []).some((sl: any) => Date.parse(sl.startTimeUTC) > now)).length;
+                      const activeCount = courts.filter((c) => c.status === 'ACTIVE').length;
+                      const withoutSlots = courts.filter((c) => !(c.slots || []).some((sl) => Date.parse(sl.startTimeUTC) > now)).length;
                       const schedule = slotsStatus(courts, now);
                       return (
                         <div key={entry.key} className={`${styles.turfCard} ${styles.setCard} glass`}>
@@ -298,7 +359,7 @@ const OwnerTurfs: React.FC = () => {
                             <span>{activeCount} of {courts.length} open</span>
                           </div>
                           <ul className={styles.setCourtList}>
-                            {courts.map((court: any) => {
+                            {courts.map((court) => {
                               const on = court.status === 'ACTIVE';
                               return (
                                 <li key={court.id} className={on ? '' : styles.setCourtPaused}>
@@ -415,7 +476,7 @@ const OwnerTurfs: React.FC = () => {
             {actionError && <p className={styles.actionError} role="alert">{actionError}</p>}
           </>
         ) : (
-          <OwnerBookings key={todayKey} />
+          <OwnerBookings key={`${todayKey}-${findCode}`} initialSearch={findCode} />
         )}
       </main>
 
@@ -423,7 +484,7 @@ const OwnerTurfs: React.FC = () => {
         <TurfModal turf={editingTurf} onClose={() => setIsModalOpen(false)} onRefresh={fetchTurfs} />
       )}
 
-      {isCourtModalOpen && (
+      {isCourtModalOpen && myTurf && (
         <CourtModal
           turfId={myTurf.id}
           court={editingCourt}
@@ -437,7 +498,7 @@ const OwnerTurfs: React.FC = () => {
         <CourtSetModal
           turfId={myTurf.id}
           set={setModal.set}
-          courtCount={setModal.set ? (myTurf.courts || []).filter((c: any) => c.courtSetId === setModal.set?.id).length : 0}
+          courtCount={setModal.set ? (myTurf.courts || []).filter((c) => c.courtSetId === setModal.set?.id).length : 0}
           onClose={() => setSetModal({ open: false, set: null })}
           onRefresh={fetchTurfs}
         />
@@ -460,8 +521,19 @@ const OwnerTurfs: React.FC = () => {
       )}
 
       {showOfflineModal && (
-        <OfflineBookingModal onClose={() => setShowOfflineModal(false)} onRefresh={() => { setTodayKey((k) => k + 1); return fetchTurfs(true); }} />
+        <OfflineBookingModal initial={walkInAt} onClose={() => { setShowOfflineModal(false); setWalkInAt(null); }} onRefresh={() => { setTodayKey((k) => k + 1); return fetchTurfs(true); }} onBooked={walkInSaved} />
       )}
+      {walkIn && (
+        <WalkInMoment
+          walkIn={walkIn}
+          today={walkInToday}
+          onClose={() => setWalkIn(null)}
+          onAddAnother={() => { setWalkIn(null); setWalkInAt(null); setShowOfflineModal(true); }}
+          onSchedule={() => { setWalkIn(null); setActiveView('TODAY'); }}
+        />
+      )}
+      {showLive && myTurf && <VenueLiveMoment turf={myTurf} live={live} onClose={() => setLiveClosed(liveTurfId)} />}
+      {logoutDialog}
     </div>
   );
 };

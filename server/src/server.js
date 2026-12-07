@@ -3,6 +3,7 @@ import prisma from './core/config/db.js';
 import { startBookingWorkers, stopBookingWorkers } from './core/workers/booking-workers.js';
 import { validateProductionConfig } from './core/config/production-config.js';
 import { startPlatformSettingsRefresh, stopPlatformSettingsRefresh } from './core/config/platform-settings.js';
+import { logger } from './core/config/logger.js';
 
 const PORT = process.env.PORT || 5000;
 /** How long in-flight requests and the current worker pass get to finish on shutdown. */
@@ -12,16 +13,16 @@ async function start() {
   try {
     validateProductionConfig();
     await prisma.$connect();
-    console.log('Database connected successfully.');
+    logger.info('Database connected');
   } catch (error) {
-    console.error('Startup failed:', error);
+    logger.error('Startup failed', error);
     process.exit(1);
   }
 
   await startPlatformSettingsRefresh();
   startBookingWorkers();
   const server = app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
+    logger.info('Server is running', { port: Number(PORT) });
   });
 
   // Deploys and scaling send SIGTERM: stop taking requests, let in-flight work finish, then exit.
@@ -29,9 +30,9 @@ async function start() {
   const shutdown = async (signal) => {
     if (stopping) return;
     stopping = true;
-    console.log(`${signal} received, shutting down...`);
+    logger.info(`${signal} received, shutting down`);
     const force = setTimeout(() => {
-      console.error('Shutdown took too long, exiting.');
+      logger.error('Shutdown took too long, exiting');
       process.exit(1);
     }, SHUTDOWN_GRACE_MS);
     force.unref();
@@ -42,7 +43,7 @@ async function start() {
       await prisma.$disconnect();
       process.exit(0);
     } catch (error) {
-      console.error('Shutdown failed:', error);
+      logger.error('Shutdown failed', error);
       process.exit(1);
     }
   };

@@ -10,6 +10,7 @@ import { prefetchTurf } from '../../lib/appData';
 import { venueCover } from '../../utils/imageUrl';
 import { rupees, sportLabel } from '../../utils/format';
 import { openSlotCount, todayRates } from '../../utils/pricing';
+import { OfferTag } from '../offers/OfferTag';
 
 /** Image-led turf card: photo fading into the night background, name in Anton, lime price. */
 export const TurfCard: React.FC<{ turf: any; now: number; onPress: () => void; distanceKm?: number | null; style?: StyleProp<ViewStyle> }> = ({ turf, now, onPress, distanceKm, style }) => {
@@ -53,6 +54,7 @@ export const TurfCard: React.FC<{ turf: any; now: number; onPress: () => void; d
           </View>
         ) : null}
       </View>
+      {turf.offers?.length ? <View style={styles.offer}><OfferTag offers={turf.offers} /></View> : null}
     </Pressable>
   );
 };
@@ -81,4 +83,5 @@ const styles = createStyles(() => ({
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: space.md, paddingVertical: space.md, borderTopWidth: 1, borderTopColor: colors.border },
   price: { fontFamily: fonts.display, fontSize: 22, color: colors.accent, marginTop: 2 },
   per: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.muted },
+  offer: { paddingHorizontal: space.md, paddingBottom: space.md, marginTop: -space.xs },
 }));

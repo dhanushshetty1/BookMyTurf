@@ -1,5 +1,6 @@
 import { sendEmailNotification } from '../services/email.service.js';
 import { claimEmailNotifications, deferEmailNotification, markEmailNotificationSent } from '../services/email-outbox.repo.js';
+import { logger } from '../../core/config/logger.js';
 
 export const processDueEmailNotifications = async () => {
   const notifications = await claimEmailNotifications();
@@ -9,7 +10,7 @@ export const processDueEmailNotifications = async () => {
       await markEmailNotificationSent(notification.id, providerEmailId);
     } catch (error) {
       await deferEmailNotification(notification, error);
-      console.error(`Email notification ${notification.id} failed:`, error.message);
+      logger.error('Email notification failed', error, { notificationId: notification.id });
     }
   }
   return notifications.length;

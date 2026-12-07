@@ -10,13 +10,13 @@ const empty = <T,>(): PageResult<T> => ({ items: [], page: 1, pageSize: 25, tota
  */
 export function useAdminList<T>(
   fetcher: (params: Record<string, string>) => Promise<PageResult<T>>,
-  { status: initialStatus = '', role: initialRole = '', reloadKey = 0 }: { status?: string; role?: string; reloadKey?: number } = {},
+  { status: initialStatus = '', role: initialRole = '', search: initialSearch = '', reloadKey = 0 }: { status?: string; role?: string; search?: string; reloadKey?: number } = {},
 ) {
   const [data, setData] = useState<PageResult<T>>(empty);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState(initialSearch);
+  const [search, setSearch] = useState(initialSearch);
   const [status, setStatusState] = useState(initialStatus);
   const [role, setRoleState] = useState(initialRole);
   const [page, setPage] = useState(1);

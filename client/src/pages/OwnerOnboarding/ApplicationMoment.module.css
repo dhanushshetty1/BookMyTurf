@@ -1,0 +1,8 @@
+/* Owner application screens (mobile/design/gate-and-account-moments 37–39). */
+.venueHead { display: flex; align-items: flex-start; gap: 12px; }
+.ref { border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; }
+.count { font-size: 13px; font-weight: 700; color: var(--ink); }
+.fixes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.fixes li { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; font-weight: 600; }
+.fixes i { flex-shrink: 0; width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 12px; font-weight: 700; color: var(--ink); }
+.foot { padding: 12px 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }

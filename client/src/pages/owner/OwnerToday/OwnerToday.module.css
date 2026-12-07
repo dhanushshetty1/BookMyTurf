@@ -565,3 +565,32 @@
   .game { grid-template-columns: 76px minmax(0, 1fr); gap: 0.75rem; }
   .gameSide { grid-column: 2; align-items: flex-start; flex-direction: row; gap: 0.5rem; }
 }
+
+.tagCheckedIn {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+  color: #047857;
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.codeInput input { flex: 1; min-width: 0; }
+
+.checkInBtn {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 0.8rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--pro-emerald);
+  color: #FFFFFF;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.checkInBtn:disabled { opacity: 0.45; cursor: default; }

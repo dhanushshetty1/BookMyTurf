@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { CreditCard, Mail, Phone, User } from 'lucide-react-native';
 import { Alert, Button, DateField, Input, Loader, Segmented, Select, Sheet } from '../ui';
@@ -10,6 +10,7 @@ import { rupees, slotTimeRange, sportLabel, toIsoDateKey, todayIsoInIndia } from
 import { bookingAmountForSlot, type BookingType } from '../../utils/pricing';
 import { useNow } from '../../utils/useNow';
 import { isValidPhone, PHONE_ERROR, phoneInputProps, sanitizePhoneInput } from '../../utils/phone';
+import type { SavedWalkIn } from './OwnerMoments';
 import { groupCourts } from '../../utils/courtSets';
 
 /** Courts players can be booked on, labelled "Tennis courts · Court 1" for a set or "Cricket" alone. */
@@ -20,25 +21,33 @@ const courtOptions = (turf: any) => groupCourts<any>(turf?.courts || [], turf?.c
     : []));
 
 /** Mount while open (state resets on each mount). */
-export const OfflineBookingSheet: React.FC<{ visible: boolean; onClose: () => void; onSaved: () => void }> = ({ visible, onClose, onSaved }) => {
+/** `onSaved` gets the saved walk-in (with its turf, court and slot) for the "Booked in" screen. */
+/** `initial`: start on this court, day and slot (a free cell on the day board). */
+export const OfflineBookingSheet: React.FC<{
+  visible: boolean; onClose: () => void; onSaved: (walkIn: SavedWalkIn) => void;
+  initial?: { courtId: string; date: string; slotId: string };
+}> = ({ visible, onClose, onSaved, initial }) => {
   useTheme();
   const [turf, setTurf] = useState<any>(null);
   const [loadingTurf, setLoadingTurf] = useState(true);
   const [courtId, setCourtId] = useState('');
   // Most walk-ins play today, so the form starts there.
-  const [date, setDate] = useState(() => todayIsoInIndia());
-  const [slotId, setSlotId] = useState('');
+  const [date, setDate] = useState(() => initial?.date || todayIsoInIndia());
+  const [slotId, setSlotId] = useState(initial?.slotId || '');
   const [bookingType, setBookingType] = useState<BookingType>('FULL');
   const [guest, setGuest] = useState({ guestName: '', guestPhone: '', guestEmail: '' });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  // Read once, when the courts arrive.
+  const startCourtId = useRef(initial?.courtId);
 
   useEffect(() => {
     turfService.getMyTurfs()
       .then((data) => {
         const first = data[0] || null;
         setTurf(first);
-        setCourtId(courtOptions(first)[0]?.value || '');
+        const options = courtOptions(first);
+        setCourtId(options.find((o) => o.value === startCourtId.current)?.value || options[0]?.value || '');
       })
       .catch(() => setError('Could not load your courts. Close this window and try again.'))
       .finally(() => setLoadingTurf(false));
@@ -60,14 +69,14 @@ export const OfflineBookingSheet: React.FC<{ visible: boolean; onClose: () => vo
     if (!isValidPhone(guest.guestPhone)) { setError(`Guest phone: ${PHONE_ERROR}`); return; }
     setIsLoading(true); setError('');
     try {
-      await bookingService.createOfflineBooking({
+      const saved = await bookingService.createOfflineBooking({
         turfId: turf.id, courtId, slotId, bookingType,
         guestName: guest.guestName.trim(),
         guestPhone: guest.guestPhone.trim(),
         guestEmail: guest.guestEmail.trim() || undefined,
       });
-      onSaved();
       onClose();
+      onSaved(saved);
     } catch (err) {
       setError(apiErrorMessage(err, 'Could not save this walk-in booking. Please try again.'));
     } finally {

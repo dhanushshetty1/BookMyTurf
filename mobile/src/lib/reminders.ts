@@ -2,9 +2,10 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { plannedReminders, REMINDER_PREFIX, type ReminderData } from '../utils/reminders';
+import { registerPushToken } from './pushNotifications';
 
 // Game reminders as local notifications: scheduled on the phone from the player's bookings,
-// so no push server is involved. Not on web.
+// so no push server is involved (server pushes are lib/pushNotifications.ts). Not on web.
 
 const supported = Platform.OS === 'ios' || Platform.OS === 'android';
 const CHANNEL_ID = 'game-reminders';
@@ -27,12 +28,16 @@ const allowed = async () => (await Notifications.getPermissionsAsync()).granted;
  * Ask once to send game reminders, at a moment it makes sense (right after a booking). Does
  * nothing when already decided and the phone won't ask again. Then schedules them.
  */
-export async function askForGameReminders(bookings: any[] | undefined): Promise<void> {
+export async function askForGameReminders(bookings: any[] | undefined, userId?: string): Promise<void> {
   if (!supported) return;
   try {
     await ensureChannel(); // Android 13+ only shows the prompt once a channel exists
     const current = await Notifications.getPermissionsAsync();
-    if (!current.granted && current.canAskAgain) await Notifications.requestPermissionsAsync();
+    if (!current.granted && current.canAskAgain) {
+      const asked = await Notifications.requestPermissionsAsync();
+      // The same permission brings booking updates from the server.
+      if (asked.granted && userId) void registerPushToken(userId, { force: true });
+    }
     if (bookings) await syncGameReminders(bookings);
   } catch (error) {
     console.warn('Could not set up game reminders', error);

@@ -1,6 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import prisma from '../../core/config/db.js';
 import { sendEmailVerificationCode } from '../../core/services/email.service.js';
+import { logger } from '../../core/config/logger.js';
 
 const OTP_TTL_MS = 10 * 60_000;
 const OTP_RESEND_COOLDOWN_MS = 60_000;
@@ -65,7 +66,7 @@ export const resendSignupVerificationCode = async (email) => {
   try {
     await issueCode(user.id);
   } catch (error) {
-    if (error.status !== 429) console.error('Email verification code could not be sent.');
+    if (error.status !== 429) logger.error('Email verification code could not be sent', error);
   }
 };
 

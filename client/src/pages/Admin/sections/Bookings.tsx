@@ -17,9 +17,9 @@ const FILTERS = [
 ];
 
 /** Every booking on the platform; any confirmed one can be cancelled (and refunded when paid online). */
-export default function Bookings({ initialStatus }: { initialStatus: string }) {
+export default function Bookings({ initialStatus, initialSearch = '' }: { initialStatus: string; initialSearch?: string }) {
   const { reloadKey, openVenue, openPerson } = useAdmin();
-  const list = useAdminList<AdminBooking>(adminService.bookings, { status: initialStatus, reloadKey });
+  const list = useAdminList<AdminBooking>(adminService.bookings, { status: initialStatus, search: initialSearch, reloadKey });
   const [cancelling, setCancelling] = useState<AdminBooking | null>(null);
   const { busy, run } = useAction();
   const now = useNow();

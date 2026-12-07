@@ -46,4 +46,15 @@ describe('turf page start', () => {
   test('a single court opens by itself', () => {
     assert.equal(initialSelection({ id: 't', courts: [court('only', [])] }, { now: NOW }).courtId, 'only');
   });
+
+  test('the assistant\'s button: the exact slot, picked, on its court and date', () => {
+    const start = initialSelection(turf, { requestedSlotId: 'd', now: NOW });
+    assert.deepEqual([start.courtId, start.date, start.slot.id], ['c2', '2026-11-28', 'd']);
+  });
+
+  test('the assistant\'s button for a slot taken since: falls back to the court asked for', () => {
+    const start = initialSelection(turf, { requestedSlotId: 'a', requestedCourtId: 'c1', now: NOW });
+    assert.equal(start.courtId, 'c1');
+    assert.equal(start.slot, undefined);
+  });
 });
